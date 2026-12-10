@@ -4,6 +4,10 @@ Fotos in Vorlagen zuschneiden und als druckfertigen Bogen exportieren, in Origin
 
 printsheet läuft als Docker-Container im Heimnetz und wird im Browser bedient, am PC wie am Handy. Es gibt kein Login und keine Cloud: Die Fotos bleiben auf deinem Server und werden nach 24 Stunden gelöscht.
 
+![Bogen 13×18 mit vier Passbildern auf hellgrauem Hintergrund und einem Kreis](docs/screenshot-bogen.jpg)
+
+![Editor mit Ausschnitt in Kreisform und Reglern für Helligkeit, Kontrast, Schatten, Wärme und Schärfe](docs/screenshot-editor.jpg)
+
 ## Funktionen
 
 - **Hochladen** per Ziehen und Ablegen, Dateiauswahl oder direkt aus der Handykamera. JPG, PNG und HEIC, die EXIF-Drehung wird beachtet.
@@ -80,3 +84,7 @@ Ohne die beiden Modelle läuft die App trotzdem: Die Gesichtserkennung setzt den
 - [GLOSSARY.md](GLOSSARY.md): Begriffe wie Motiv, Vorlage, Bogen und Anpassung
 - [docs/adr](docs/adr): Architekturentscheidungen
 - [.scratch/foto-druckbogen/spec.md](.scratch/foto-druckbogen/spec.md): API und Datenmodell
+
+## Bildnachweis
+
+Das Beispielfoto in den Screenshots ist ein offizielles NASA-Porträt von Eileen Collins ([Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Commander_Eileen_Collins_-_GPN-2000-001177.jpg), gemeinfrei).
