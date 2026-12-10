@@ -105,7 +105,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     abstand_mm: z.abstand_mm,
   });
 
-  /** Automatische Anordnung über /api/layout. Ergebnis gehört zum selben Schritt. */
+  /** Automatisches Layout über /api/layout. Ergebnis gehört zum selben Schritt. */
   async function anordnen() {
     if (!zustand.bogen) return;
     const v = version;
@@ -161,8 +161,8 @@ export function createSitzung(api: Api, speicher: Storage) {
   }
   const abfrageNoetig = (f: Foto) => f.freistellung === 'wartet' || f.freistellung === 'laeuft';
 
-  async function einHochladen(datei: File) {
-    const upload: Upload = { id: uuid(), name: datei.name, fortschritt: 0 };
+  async function einHochladen(original: File) {
+    const upload: Upload = { id: uuid(), name: original.name, fortschritt: 0 };
     const setzen = (u: Partial<Upload>) => {
       uploads = uploads.map((x) => (x.id === upload.id ? { ...x, ...u } : x));
       zeigen();
@@ -171,7 +171,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     zeigen();
     let foto: Foto;
     try {
-      foto = await api.fotoHochladen(datei, (fortschritt) => setzen({ fortschritt }));
+      foto = await api.fotoHochladen(original, (fortschritt) => setzen({ fortschritt }));
     } catch (e) {
       return setzen({ fehler: e instanceof Error ? e.message : 'Upload fehlgeschlagen' });
     }
@@ -200,6 +200,8 @@ export function createSitzung(api: Api, speicher: Storage) {
     return anordnen();
   }
 
+  const startBogen = () => boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null;
+
   function bogenWaehlen(bogen: Bogen) {
     schritt((z) => ({ ...z, bogen }));
     return anordnen();
@@ -212,24 +214,28 @@ export function createSitzung(api: Api, speicher: Storage) {
     subscribe: ansicht.subscribe as Readable<Ansicht>['subscribe'],
     sitzungId: () => id,
 
-    /** Lädt Vorlagen und Bögen und setzt beim ersten Start den Bogen 10×15 hochkant. */
+    /**
+     * Lädt Vorlagen und Bögen. Der gewählte Bogen kommt mit seinen aktuellen Maßen aus der Liste; fehlt er
+     * (erster Start oder gelöscht), gilt 10×15. Die Ausrichtung bleibt.
+     */
     async laden() {
       [vorlagen, boegen] = await Promise.all([api.vorlagen(), api.boegen()]);
-      if (!zustand.bogen) {
-        zustand = { ...zustand, bogen: boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null };
-      }
+      const alt = zustand.bogen;
+      const bogen = boegen.find((b) => b.id === alt?.id) ?? startBogen();
+      zustand = { ...zustand, bogen };
       fotos.filter(abfrageNoetig).forEach((f) => freistellungAbfragen(f.id));
       zeigen();
+      if (alt && bogen && (alt.breite_mm !== bogen.breite_mm || alt.hoehe_mm !== bogen.hoehe_mm)) await anordnen();
     },
 
-    async hochladen(dateien: Iterable<File>) {
-      await Promise.all([...dateien].map(einHochladen));
+    async hochladen(originale: Iterable<File>) {
+      await Promise.all([...originale].map(einHochladen));
     },
     uploadVerwerfen(uploadId: string) {
       uploads = uploads.filter((u) => u.id !== uploadId);
       zeigen();
     },
-    /** Objekt-URL der Vorschau bzw. Freistellungs-Maske (mit Sitzungs-Header geladen, zwischengespeichert). */
+    /** Objekt-URL der Vorschau bzw. Freistellung (mit Sitzungs-Header geladen, zwischengespeichert). */
     bild(fotoId: string, art: 'vorschau' | 'freistellung') {
       const k = `${fotoId}/${art}`;
       if (!bilder.has(k)) bilder.set(k, api.bild(fotoId, art));
@@ -317,8 +323,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     neu() {
       id = uuid();
       speicher.setItem(SCHLUESSEL.id, id);
-      const start = boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null;
-      zustand = leer(start);
+      zustand = leer(startBogen());
       fotos = [];
       uploads = [];
       vergangenheit = [];

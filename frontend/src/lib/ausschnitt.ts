@@ -1,7 +1,7 @@
 // Umrechnung zwischen Editor-Ansicht und Ausschnitt (reine Funktionen).
 // Bildschirmpunkte sind relativ zur Mitte der Vorlage, k = Bildschirm-Pixel pro mm der Vorlage.
 // Die Abbildung entspricht _ausschnitt in backend/app/export.py: Original = c + R(−winkel)·p·skala/k.
-import type { Ausschnitt, Hintergrund } from './api';
+import type { Ausschnitt } from './api';
 
 export interface Punkt { x: number; y: number; }
 
@@ -38,12 +38,6 @@ export function bewegen(a: Ausschnitt, alt: Punkt[], neu: Punkt[], k: number): A
   return festhalten(q, mitte(neu), skala, winkel, k);
 }
 
-/** Standard für `staerke` bei „unscharf“: mm auf dem Motiv (Spec). */
-export const STAERKE_MM = 1;
-
-/** Radius der Unschärfe in Original-Pixeln (wie im Export: staerke · skala). */
-export const unschaerfePx = (h: Hintergrund, a: Ausschnitt) => (h.staerke ?? STAERKE_MM) * a.skala;
-
 /** Echte Auflösung des Motivs. */
 export const dpi = (a: Ausschnitt) => a.skala * 25.4;
 
@@ -54,6 +48,12 @@ export function bildAttribute(a: Ausschnitt, vorschauSkala: number, k: number, m
     x: mitte.x, y: mitte.y, rotation: a.winkel, scaleX: f, scaleY: f,
     offsetX: a.cx * vorschauSkala, offsetY: a.cy * vorschauSkala,
   };
+}
+
+/** Dieselbe Abbildung als SVG-Transformation für ein Bild in Original-Pixeln, Vorlage in mm (k = 1) mittig bei `mitte`. */
+export function svgTransform(a: Ausschnitt, mitte: Punkt) {
+  const t = bildAttribute(a, 1, 1, mitte);
+  return `translate(${t.x} ${t.y}) rotate(${t.rotation}) scale(${t.scaleX}) translate(${-t.offsetX} ${-t.offsetY})`;
 }
 
 /**

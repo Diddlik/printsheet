@@ -11,10 +11,13 @@ import os
 import queue
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageFilter
 
 from app import fotos
+from app.domain import Hintergrund
 
 log = logging.getLogger(__name__)
 
@@ -29,22 +32,32 @@ _worker_lock = threading.Lock()
 _worker: threading.Thread | None = None
 
 
+BIREFNET_GROESSE = (1024, 1024)
+BIREFNET_MEAN = (0.485, 0.456, 0.406)
+BIREFNET_STD = (0.229, 0.224, 0.225)
+
+
+def vorbereiten(bild: Image.Image) -> np.ndarray:
+    """Eingabe für BiRefNet wie rembg (`sessions/base.py::normalize`): RGB, mit LANCZOS auf 1024×1024 skaliert
+    (ohne Seitenverhältnis), Pixel geteilt durch das Maximum des Bildes (nicht fest 255), dann je Kanal
+    (x - mean) / std. Tensor float32, NCHW (1, 3, 1024, 1024)."""
+    pixel = np.asarray(bild.convert("RGB").resize(BIREFNET_GROESSE, Image.Resampling.LANCZOS), dtype=np.float32)
+    pixel = pixel / max(pixel.max(), 1e-6)
+    return ((pixel - BIREFNET_MEAN) / BIREFNET_STD).transpose(2, 0, 1)[np.newaxis].astype(np.float32)
+
+
+def auswerten(logits: np.ndarray, groesse: tuple[int, int]) -> Image.Image:
+    """Ausgabe von BiRefNet wie rembg (`sessions/birefnet_general.py::predict`): Logits (1024×1024) → Sigmoid
+    → Min-Max auf 0..1 → uint8 → mit LANCZOS zurück auf `groesse`. Ergebnis: Freistellung, Modus L."""
+    pred = 1 / (1 + np.exp(-logits))
+    pred = (pred - pred.min()) / max(pred.max() - pred.min(), 1e-6)
+    return Image.fromarray((pred * 255).astype(np.uint8), mode="L").resize(groesse, Image.Resampling.LANCZOS)
+
+
 class BiRefNet:
     """BiRefNet-portrait als ONNX (rembg-Modell `birefnet-portrait`,
     https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-portrait-epoch_150.onnx).
-
-    Vor- und Nachverarbeitung wie in rembg (`sessions/base.py::normalize`,
-    `sessions/birefnet_general.py::predict`):
-    - Eingabe: RGB, mit LANCZOS auf 1024×1024 skaliert (ohne Seitenverhältnis), Pixel geteilt
-      durch das Maximum des Bildes (nicht fest 255), dann je Kanal (x - mean) / std mit
-      mean = (0.485, 0.456, 0.406), std = (0.229, 0.224, 0.225). Tensor float32, NCHW (1, 3, 1024, 1024).
-    - Ausgabe: erstes Output, Kanal 0, also (1, 1024, 1024) Logits → Sigmoid → Min-Max auf 0..1
-      → uint8 → mit LANCZOS zurück auf die Originalgröße.
-    """
-
-    GROESSE = (1024, 1024)
-    MEAN = (0.485, 0.456, 0.406)
-    STD = (0.229, 0.224, 0.225)
+    Vor- und Nachverarbeitung in `vorbereiten` und `auswerten`; Ausgabe ist das erste Output, Kanal 0."""
 
     def __init__(self, pfad: str):
         if not os.path.isfile(pfad):
@@ -66,16 +79,8 @@ class BiRefNet:
         self.eingabe = self.session.get_inputs()[0].name
 
     def __call__(self, bild: Image.Image) -> Image.Image:
-        import numpy as np
-
-        pixel = np.asarray(bild.convert("RGB").resize(self.GROESSE, Image.Resampling.LANCZOS), dtype=np.float32)
-        pixel = pixel / max(pixel.max(), 1e-6)
-        tensor = ((pixel - self.MEAN) / self.STD).transpose(2, 0, 1)[np.newaxis].astype(np.float32)
-        logits = self.session.run(None, {self.eingabe: tensor})[0][0, 0]
-        pred = 1 / (1 + np.exp(-logits))
-        pred = (pred - pred.min()) / max(pred.max() - pred.min(), 1e-6)
-        maske = Image.fromarray((pred * 255).astype(np.uint8), mode="L")
-        return maske.resize(bild.size, Image.Resampling.LANCZOS)
+        logits = self.session.run(None, {self.eingabe: vorbereiten(bild)})[0][0, 0]
+        return auswerten(logits, bild.size)
 
 
 def _freistellen(foto: fotos.Foto) -> None:
@@ -85,10 +90,10 @@ def _freistellen(foto: fotos.Foto) -> None:
         if modell is None:
             modell = BiRefNet(MODELL_PFAD)
         with Image.open(foto.arbeitskopie) as bild:
-            maske = modell(bild.convert("RGB")).convert("L")
-        maske.save(foto.ordner / "freistellung.png")
-        maske.thumbnail((fotos.VORSCHAU_KANTE, fotos.VORSCHAU_KANTE))
-        maske.save(foto.ordner / "freistellung_vorschau.png")
+            freigestellt = modell(bild.convert("RGB")).convert("L")
+        freigestellt.save(foto.ordner / "freistellung.png")
+        freigestellt.thumbnail((fotos.VORSCHAU_KANTE, fotos.VORSCHAU_KANTE))
+        freigestellt.save(foto.ordner / "freistellung_vorschau.png")
         foto.aktualisieren(freistellung="fertig")
     except Exception:
         log.exception("Freistellung fehlgeschlagen für Foto %s", foto.id)
@@ -117,25 +122,38 @@ def einplanen(foto: fotos.Foto) -> None:
 fotos.nach_upload.append(einplanen)
 
 
-def hintergrund_anwenden(rgb: Image.Image, maske: Image.Image, hintergrund: dict) -> Image.Image:
+def unfertige_einplanen(fotos_dir: Path) -> None:
+    """Beim Start: Fotos, deren Freistellung beim letzten Lauf noch wartete oder lief, wieder einplanen."""
+    for datei in fotos_dir.glob("*/*/foto.json"):
+        try:
+            foto = fotos.Foto.laden(datei.parent)
+        except Exception:
+            log.exception("foto.json nicht lesbar: %s", datei)
+            continue
+        if foto.freistellung in ("wartet", "laeuft"):
+            einplanen(foto)
+
+
+def hintergrund_anwenden(rgb: Image.Image, freistellung: Image.Image | None, hintergrund: Hintergrund, skala: float) -> Image.Image:
     """Setzt den Hintergrund hinter die Person und gibt RGBA zurück.
 
-    `maske` (Modus L, gleiche Größe wie `rgb`): 255 = Person, 0 = Hintergrund.
-    `hintergrund` laut Spec `{art, farbe?, staerke?}`. `staerke` ist der Radius des
-    Gaußschen Weichzeichners in Pixeln von `rgb` (Standard 10).
+    `freistellung` (Modus L, gleiche Größe wie `rgb`): 255 = Person, 0 = Hintergrund; bei „original“ None erlaubt.
+    `skala` = Pixel von `rgb` pro mm, rechnet die mm-Werte von `hintergrund` in Pixel um.
     """
     rgb = rgb.convert("RGB")
-    art = hintergrund["art"]
+    art = hintergrund.art
     if art == "original":
         return rgb.convert("RGBA")
+    if hintergrund.kante_mm > 0:
+        freistellung = freistellung.filter(ImageFilter.GaussianBlur(hintergrund.kante_mm * skala))
     if art == "transparent":
         ergebnis = rgb.convert("RGBA")
-        ergebnis.putalpha(maske)
+        ergebnis.putalpha(freistellung)
         return ergebnis
     if art == "farbe":
-        hinten = Image.new("RGB", rgb.size, hintergrund.get("farbe", "#ffffff"))
+        hinten = Image.new("RGB", rgb.size, hintergrund.farbe)
     elif art == "unscharf":
-        hinten = rgb.filter(ImageFilter.GaussianBlur(hintergrund.get("staerke", 10)))
+        hinten = rgb.filter(ImageFilter.GaussianBlur(hintergrund.staerke * skala))
     else:
         raise ValueError(f"Unbekannter Hintergrund: {art}")
-    return Image.composite(rgb, hinten, maske).convert("RGBA")
+    return Image.composite(rgb, hinten, freistellung).convert("RGBA")

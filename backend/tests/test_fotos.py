@@ -94,7 +94,7 @@ def test_kein_erlaubtes_bild_gibt_415(client, tmp_path, daten):
     assert not (tmp_path / "fotos" / SITZUNG).exists()
 
 
-def test_datei_ueber_60_mb_wird_abgewiesen(client, tmp_path):
+def test_foto_ueber_60_mb_wird_abgewiesen(client, tmp_path):
     zu_gross = bild() + b"\0" * (60 * 1024 * 1024)
 
     assert hochladen(client, zu_gross).status_code == 413
@@ -129,17 +129,17 @@ def test_aufraeumen_loescht_fotos_aelter_als_24_stunden(client, tmp_path):
     for datei in (tmp_path / "fotos" / SITZUNG / alt).iterdir():
         os.utime(datei, (vor_25_stunden, vor_25_stunden))
 
-    fotos.aufraeumen(tmp_path / "fotos")
+    fotos.aufraeumen(tmp_path)
 
     assert client.get(f"/api/fotos/{alt}", headers={"X-Sitzung": SITZUNG}).status_code == 404
     assert client.get(f"/api/fotos/{neu}", headers={"X-Sitzung": SITZUNG}).status_code == 200
 
 
 def test_aufraeumen_entfernt_leere_sitzungen_und_verkraftet_fehlenden_ordner(client, tmp_path):
-    fotos.aufraeumen(tmp_path / "fotos")
+    fotos.aufraeumen(tmp_path)
     hochladen(client, bild())
 
-    fotos.aufraeumen(tmp_path / "fotos", max_alter_s=-1)
+    fotos.aufraeumen(tmp_path, max_alter_s=-1)
 
     assert list((tmp_path / "fotos").iterdir()) == []
 

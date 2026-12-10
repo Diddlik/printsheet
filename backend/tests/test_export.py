@@ -1,12 +1,15 @@
 import io
 import json
+import os
 import re
+import time
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import fotos
 from app.main import create_app
 
 SITZUNG = str(uuid.uuid4())
@@ -223,14 +226,14 @@ def test_pdf_hat_seitengroesse_exakt_in_mm_und_bild_ohne_neuberechnung(client):
     assert b"/Width 2026" in pdf and b"/Height 3000" in pdf
 
 
-def freistellung_setzen(tmp_path, foto_id, maske):
-    maske.save(tmp_path / "fotos" / SITZUNG / foto_id / "freistellung.png")
+def freistellung_setzen(tmp_path, foto_id, freistellung):
+    freistellung.save(tmp_path / "fotos" / SITZUNG / foto_id / "freistellung.png")
 
 
 def linke_haelfte_person():
-    maske = Image.new("L", (1000, 800), 0)
-    maske.paste(255, (0, 0, 500, 800))
-    return maske
+    freistellung = Image.new("L", (1000, 800), 0)
+    freistellung.paste(255, (0, 0, 500, 800))
+    return freistellung
 
 
 def test_transparenter_hintergrund_im_motiv_png(client, tmp_path):
@@ -296,3 +299,25 @@ def test_unbekanntes_motiv_in_kopien_ist_fehler(client):
     )
 
     assert antwort.status_code == 422
+
+
+def test_exporte_landen_auch_im_ordner_der_sitzung(client, tmp_path):
+    m = motiv(hochladen(client, flaeche("red")))
+
+    pdf = export(client, [m], [("m1", 10, 20)], format="pdf").content
+    png = client.post("/api/export/motiv", json={"motiv": m}, headers=H).content
+
+    gespeichert = sorted((tmp_path / "exporte" / SITZUNG).iterdir())
+    assert sorted(d.suffix for d in gespeichert) == [".pdf", ".png"]
+    assert {d.read_bytes() for d in gespeichert} == {pdf, png}
+
+
+def test_aufraeumen_loescht_exporte_nach_24_stunden(client, tmp_path):
+    export(client, [motiv(hochladen(client, flaeche("red")))], [("m1", 10, 20)])
+    alt = next((tmp_path / "exporte" / SITZUNG).iterdir())
+    vor_25_stunden = time.time() - 25 * 3600
+    os.utime(alt, (vor_25_stunden, vor_25_stunden))
+
+    fotos.aufraeumen(tmp_path)
+
+    assert not (tmp_path / "exporte" / SITZUNG).exists()

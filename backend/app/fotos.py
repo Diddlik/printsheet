@@ -1,7 +1,7 @@
 """Foto-Upload, Sitzungstrennung und Hook `nach_upload`.
 
 Ablage unter `DATA_DIR/fotos/<sitzung>/<foto_id>/`:
-- `original.<endung>`  hochgeladene Datei, unverändert
+- `original.<endung>`  hochgeladenes Foto, unverändert
 - `arbeitskopie.png`   EXIF-gedrehtes Original in voller Auflösung, verlustfrei.
                        Grundlage für Freistellung (05), Gesichtserkennung (06) und Export (07).
 - `vorschau.jpg`       EXIF-gedreht, lange Kante ≤ 1600 px
@@ -26,6 +26,8 @@ from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
+from app.domain import Gesicht
+
 register_heif_opener()
 log = logging.getLogger(__name__)
 _speicher_lock = threading.Lock()
@@ -41,7 +43,7 @@ class Foto:
     breite_px: int
     hoehe_px: int
     vorschau_skala: float
-    gesicht: dict | None = None
+    gesicht: Gesicht | None = None
     freistellung: str = "wartet"
     ordner: Path = field(default=None, repr=False)
 
@@ -58,7 +60,7 @@ class Foto:
         """Schreibt foto.json atomar. Hooks ändern z. B. `gesicht`/`freistellung` und rufen das hier auf."""
         tmp = self.ordner / "foto.json.tmp"
         tmp.write_text(json.dumps(self.daten()), encoding="utf-8")
-        os.replace(tmp, self.ordner / "foto.json")
+        _wiederholt(lambda: os.replace(tmp, self.ordner / "foto.json"))
 
     def aktualisieren(self, **felder) -> None:
         """Setzt nur die genannten Felder und speichert. Threadsicher: Hooks und Worker
@@ -72,7 +74,19 @@ class Foto:
 
     @classmethod
     def laden(cls, ordner: Path) -> "Foto":
-        return cls(**json.loads((ordner / "foto.json").read_text(encoding="utf-8")), ordner=ordner)
+        text = _wiederholt(lambda: (ordner / "foto.json").read_text(encoding="utf-8"))
+        return cls(**json.loads(text), ordner=ordner)
+
+
+def _wiederholt(aktion):
+    """Unter Windows scheitern Ersetzen und Lesen von foto.json kurz, solange die andere Seite sie offen hat."""
+    for versuch in range(50):
+        try:
+            return aktion()
+        except PermissionError:
+            if versuch == 49:
+                raise
+            time.sleep(0.01)
 
 
 nach_upload: list[Callable[[Foto], None]] = []
@@ -92,21 +106,24 @@ def _hooks_ausfuehren(foto: Foto) -> None:
             log.exception("nach_upload-Hook %s fehlgeschlagen für Foto %s", callback, foto.id)
 
 
-def aufraeumen(fotos_dir: Path, max_alter_s: float = 24 * 3600) -> None:
-    """Löscht Foto-Ordner, deren Original älter als `max_alter_s` ist, und danach leere Sitzungen."""
+def aufraeumen(data_dir: Path, max_alter_s: float = 24 * 3600) -> None:
+    """Löscht Foto-Ordner, deren Original älter als `max_alter_s` ist, ebenso alte Exporte, danach leere Sitzungen."""
     grenze = time.time() - max_alter_s
-    for original in fotos_dir.glob("*/*/original.*"):
+    for original in data_dir.glob("fotos/*/*/original.*"):
         if original.stat().st_mtime < grenze:
             shutil.rmtree(original.parent, ignore_errors=True)
-    for sitzung in fotos_dir.glob("*/"):
+    for export in data_dir.glob("exporte/*/*"):
+        if export.stat().st_mtime < grenze:
+            export.unlink(missing_ok=True)
+    for sitzung in [*data_dir.glob("fotos/*/"), *data_dir.glob("exporte/*/")]:
         with contextlib.suppress(OSError):
             sitzung.rmdir()  # nur leere Ordner gehen weg
 
 
-def _aufraeumen_stuendlich(fotos_dir: Path) -> None:
+def _aufraeumen_stuendlich(data_dir: Path) -> None:
     while True:
         try:
-            aufraeumen(fotos_dir)
+            aufraeumen(data_dir)
         except Exception:
             log.exception("Aufräumen fehlgeschlagen")
         time.sleep(3600)
@@ -115,7 +132,7 @@ def _aufraeumen_stuendlich(fotos_dir: Path) -> None:
 def einbinden(app: FastAPI) -> None:
     """Hängt /api/fotos an die App und startet den Aufräumjob (sofort, dann stündlich)."""
     fotos_dir = app.state.data_dir / "fotos"
-    threading.Thread(target=_aufraeumen_stuendlich, args=(fotos_dir,), daemon=True).start()
+    threading.Thread(target=_aufraeumen_stuendlich, args=(app.state.data_dir,), daemon=True).start()
     router = APIRouter(prefix="/api/fotos")
 
     def pfad(sitzung: str, foto_id: str) -> Path:
@@ -136,12 +153,12 @@ def einbinden(app: FastAPI) -> None:
         return ordner
 
     @router.post("")
-    def hochladen(datei: UploadFile, x_sitzung: str = Header()):
+    def hochladen(datei: UploadFile, x_sitzung: str = Header()):  # `datei` ist der multipart-Feldname der API
         foto_id = str(uuid.uuid4())
         ordner = pfad(x_sitzung, foto_id)
         daten = datei.file.read(MAX_BYTES + 1)
         if len(daten) > MAX_BYTES:
-            raise HTTPException(413, "Datei größer als 60 MB")
+            raise HTTPException(413, "Foto größer als 60 MB")
         try:
             with Image.open(io.BytesIO(daten), formats=list(ENDUNGEN)) as bild:
                 bild.load()

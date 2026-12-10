@@ -12,14 +12,14 @@ from PIL import Image
 from pydantic import BaseModel
 
 from app import fotos
-from app.domain import Ausschnitt, Vorlage
+from app.domain import Ausschnitt, Gesicht, Vorlage
 from app.fotos import Foto
 
 MODELL_PFAD = os.environ.get("GESICHT_MODELL", "/models/face_detection_yunet_2023mar.onnx")
 ERKENNUNG_KANTE = 1024  # YuNet läuft auf einer verkleinerten Kopie; Koordinaten werden zurückgerechnet
 
 
-def gesicht_erkennen(pfad: Path) -> dict | None:
+def gesicht_erkennen(pfad: Path) -> Gesicht | None:
     """Größtes Gesicht mit Augen in Pixeln des Bildes unter `pfad`, sonst None."""
     import cv2
     import numpy as np
@@ -34,7 +34,7 @@ def gesicht_erkennen(pfad: Path) -> dict | None:
         return None
     x, y, w, h, rx, ry, lx, ly = (float(v) / faktor for v in max(treffer, key=lambda t: t[2] * t[3])[:8])
     x, y = max(x, 0), max(y, 0)  # YuNet liefert am Bildrand auch negative Werte
-    return {"x": x, "y": y, "w": w, "h": h, "augen": [[rx, ry], [lx, ly]]}
+    return Gesicht(x=x, y=y, w=w, h=h, augen=[[rx, ry], [lx, ly]])
 
 
 def gesicht_speichern(foto: Foto) -> None:
@@ -49,20 +49,20 @@ fotos.nach_upload.append(gesicht_speichern)
 KOPF_FAKTOR = 1.45  # Kinn bis Scheitel ≈ Höhe der Gesichtsbox × 1,45 (nach oben erweitert)
 
 
-def pass_de(v: Vorlage, g: dict) -> tuple[float, float, float]:
+def pass_de(v: Vorlage, g: Gesicht) -> tuple[float, float, float]:
     """Kopfhöhe 34 mm auf 45 mm Höhe, Augenlinie bei 48 % von oben, horizontal mittig."""
     skala = KOPF_FAKTOR * g["h"] / (34 / 45 * v.hoehe_mm)
     augen_y = sum(y for _, y in g["augen"]) / len(g["augen"])
     return g["x"] + g["w"] / 2, augen_y + (0.5 - 0.48) * v.hoehe_mm * skala, skala
 
 
-def bewerbung(v: Vorlage, g: dict) -> tuple[float, float, float]:
+def bewerbung(v: Vorlage, g: Gesicht) -> tuple[float, float, float]:
     """Kopfhöhe 45 % der Vorlagenhöhe, Gesichtsmitte bei 40 % von oben."""
     skala = KOPF_FAKTOR * g["h"] / (0.45 * v.hoehe_mm)
     return g["x"] + g["w"] / 2, g["y"] + g["h"] / 2 + (0.5 - 0.40) * v.hoehe_mm * skala, skala
 
 
-def mittig(v: Vorlage, g: dict) -> tuple[float, float, float]:
+def mittig(v: Vorlage, g: Gesicht) -> tuple[float, float, float]:
     """Gesichtsmitte im Zentrum, Gesichtsbreite 32 % der Vorlagenbreite."""
     return g["x"] + g["w"] / 2, g["y"] + g["h"] / 2, g["w"] / (0.32 * v.breite_mm)
 
@@ -79,7 +79,7 @@ def einpassen(v: Vorlage, breite_px: int, hoehe_px: int, cx: float, cy: float, s
     return Ausschnitt(cx=cx, cy=cy, skala=skala)
 
 
-def ausrichten(v: Vorlage, breite_px: int, hoehe_px: int, gesicht: dict | None) -> Ausschnitt:
+def ausrichten(v: Vorlage, breite_px: int, hoehe_px: int, gesicht: Gesicht | None) -> Ausschnitt:
     """Ausschnitt nach der Regel der Vorlage; ohne Gesicht zentriert und so groß wie möglich."""
     if gesicht is None:
         return einpassen(v, breite_px, hoehe_px, breite_px / 2, hoehe_px / 2, float("inf"))

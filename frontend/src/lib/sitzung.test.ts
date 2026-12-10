@@ -10,7 +10,7 @@ const b13x18: Bogen = { id: '13x18', name: '13×18', breite_mm: 130, hoehe_mm: 1
 const a4: Bogen = { id: 'a4', name: 'A4', breite_mm: 210, hoehe_mm: 297, eingebaut: true };
 
 const foto = (id: string): Foto => ({ id, breite_px: 4000, hoehe_px: 3000, vorschau_skala: 0.4, gesicht: null, freistellung: 'fertig' });
-const datei = (name = 'a.jpg') => new File(['x'], name, { type: 'image/jpeg' });
+const original = (name = 'a.jpg') => new File(['x'], name, { type: 'image/jpeg' });
 
 /** Fake-Layout: legt alle Kopien in eine Reihe, ab `platz` Kopien gibt es Überlauf. */
 let platz = 99;
@@ -59,7 +59,7 @@ const letzteLayoutAnfrage = (): LayoutAnfrage => vi.mocked(api.layout).mock.call
 
 test('„Bogen füllen“ setzt die Anzahl auf so viele Kopien wie passen, rückgängig machbar', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const id = get(s).motive[0].id;
   await s.motivAnzahl(id, 1);
   platz = 6;
@@ -84,7 +84,7 @@ test('startet mit Bogen 10×15 hochkant und Rand/Abstand 3 mm', async () => {
 test('nach dem Upload kommt ein Motiv mit Ausschnitt aus /api/ausrichtung und füllt den Bogen', async () => {
   platz = 2;
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const z = get(s);
   expect(z.fotos.map((f) => f.id)).toEqual(['f1']);
   expect(z.motive).toHaveLength(1);
@@ -107,7 +107,7 @@ test('zeigt den Fortschritt des Uploads, solange er läuft', async () => {
     return new Promise((r) => (fertig = r));
   });
   const s = await bereit();
-  const laeuft = s.hochladen([datei('urlaub.jpg')]);
+  const laeuft = s.hochladen([original('urlaub.jpg')]);
   await vi.waitFor(() => expect(get(s).uploads).toEqual([expect.objectContaining({ name: 'urlaub.jpg', fortschritt: 0.3 })]));
   fertig(foto('f9'));
   await laeuft;
@@ -117,26 +117,26 @@ test('zeigt den Fortschritt des Uploads, solange er läuft', async () => {
 test('ein fehlgeschlagener Upload bleibt mit Meldung stehen', async () => {
   vi.mocked(api.fotoHochladen).mockRejectedValueOnce(new Error('Kein Bild'));
   const s = await bereit();
-  await s.hochladen([datei('x.txt')]);
+  await s.hochladen([original('x.txt')]);
   expect(get(s).uploads).toEqual([expect.objectContaining({ name: 'x.txt', fehler: 'Kein Bild' })]);
   expect(get(s).motive).toEqual([]);
 });
 
 test('neue Motive nehmen die zuletzt genutzte Vorlage, auch nach „Neu“', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   await s.motivVorlage(get(s).motive[0].id, pass);
   expect(get(s).motive[0].vorlage).toEqual(pass);
   expect(api.ausrichtung).toHaveBeenLastCalledWith('f1', pass);
 
   s.neu();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   expect(get(s).motive[0].vorlage).toEqual(pass);
 });
 
 test('Anzahl, Duplizieren und Löschen ordnen neu an', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const id = get(s).motive[0].id;
   await s.motivAnzahl(id, 3);
   expect(letzteLayoutAnfrage().motive).toEqual([{ id, vorlage: kreis, anzahl: 3 }]);
@@ -155,15 +155,15 @@ test('Anzahl, Duplizieren und Löschen ordnen neu an', async () => {
 
 test('die Anzahl bleibt mindestens 1', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const id = get(s).motive[0].id;
   await s.motivAnzahl(id, 0);
   expect(get(s).motive[0].anzahl).toBe(1);
 });
 
-test('Bogen drehen, Rand und Abstand gehen in die Anordnung ein', async () => {
+test('Bogen drehen, Rand und Abstand gehen in das Layout ein', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   await s.drehen();
   expect(letzteLayoutAnfrage().bogen).toEqual({ ...b10x15, breite_mm: 150, hoehe_mm: 100 });
   await s.abstaende(5, 4);
@@ -174,7 +174,7 @@ test('Bogen drehen, Rand und Abstand gehen in die Anordnung ein', async () => {
 
 test('Rückgängig und Wiederholen', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const id = get(s).motive[0].id;
   const vorher = get(s).motive[0].anzahl;
   await s.motivAnzahl(id, vorher + 1);
@@ -192,7 +192,7 @@ test('Rückgängig und Wiederholen', async () => {
 
 test('Kopien lassen sich von Hand verschieben, ohne neu anzuordnen', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const aufrufe = vi.mocked(api.layout).mock.calls.length;
   s.kopieVerschieben(0, 12, 34);
   expect(get(s).kopien[0]).toMatchObject({ x_mm: 12, y_mm: 34 });
@@ -203,7 +203,7 @@ test('Kopien lassen sich von Hand verschieben, ohne neu anzuordnen', async () =>
 
 test('Überlauf lösen: Anzahl verringern oder größerer Bogen', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const id = get(s).motive[0].id;
   platz = 4;
   await s.motivAnzahl(id, 6);
@@ -220,7 +220,7 @@ test('Überlauf lösen: Anzahl verringern oder größerer Bogen', async () => {
 
 test('der Stand bleibt beim Neuladen erhalten, „Neu“ beginnt eine neue Sitzung', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const id = s.sitzungId();
   const vorher = get(s);
 
@@ -238,13 +238,42 @@ test('der Stand bleibt beim Neuladen erhalten, „Neu“ beginnt eine neue Sitzu
   expect(get(nachLaden).kannZurueck).toBe(false);
 });
 
+test('beim Neuladen gelten geänderte Maße des gewählten Bogens, die Ausrichtung bleibt', async () => {
+  const eigener: Bogen = { id: 'eigen', name: 'Eigen', breite_mm: 90, hoehe_mm: 130, eingebaut: false };
+  vi.mocked(api.boegen).mockResolvedValue([b10x15, eigener]);
+  const s = await bereit();
+  await s.bogenWaehlen(eigener);
+  await s.drehen();
+
+  const geaendert = { ...eigener, breite_mm: 89, hoehe_mm: 127 };
+  vi.mocked(api.boegen).mockResolvedValue([b10x15, geaendert]);
+  const nachLaden = await bereit();
+
+  expect(get(nachLaden).bogen).toEqual(geaendert);
+  expect(get(nachLaden).quer).toBe(true);
+});
+
+test('beim Neuladen fällt ein gelöschter Bogen auf 10×15 zurück, die Ausrichtung bleibt', async () => {
+  const eigener: Bogen = { id: 'eigen', name: 'Eigen', breite_mm: 90, hoehe_mm: 130, eingebaut: false };
+  vi.mocked(api.boegen).mockResolvedValue([b10x15, eigener]);
+  const s = await bereit();
+  await s.bogenWaehlen(eigener);
+  await s.drehen();
+
+  vi.mocked(api.boegen).mockResolvedValue([a4, b10x15]);
+  const nachLaden = await bereit();
+
+  expect(get(nachLaden).bogen).toEqual(b10x15);
+  expect(get(nachLaden).quer).toBe(true);
+});
+
 test('fragt den Stand der Freistellung ab, bis sie fertig ist', async () => {
   vi.useFakeTimers();
   try {
     vi.mocked(api.fotoHochladen).mockResolvedValueOnce({ ...foto('f1'), freistellung: 'laeuft' });
     vi.mocked(api.foto).mockResolvedValueOnce({ ...foto('f1'), freistellung: 'laeuft' });
     const s = await bereit();
-    await s.hochladen([datei()]);
+    await s.hochladen([original()]);
     expect(get(s).fotos[0].freistellung).toBe('laeuft');
     await vi.advanceTimersByTimeAsync(2000);
     expect(get(s).fotos[0].freistellung).toBe('laeuft');
@@ -259,7 +288,7 @@ test('fragt den Stand der Freistellung ab, bis sie fertig ist', async () => {
 
 test('Einstiegspunkte für Editor und Export', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   const m = get(s).motive[0];
   s.motivBearbeiten(m.id);
   expect(get(s.editorMotiv)).toBe(m.id);
@@ -274,7 +303,7 @@ test('Einstiegspunkte für Editor und Export', async () => {
 
 test('aus einem vorhandenen Foto entsteht ein weiteres Motiv', async () => {
   const s = await bereit();
-  await s.hochladen([datei()]);
+  await s.hochladen([original()]);
   await s.motivAusFoto('f1');
   const z = get(s);
   expect(z.motive.map((m) => m.foto_id)).toEqual(['f1', 'f1']);

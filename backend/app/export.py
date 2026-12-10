@@ -7,6 +7,7 @@ pro mm). Nur die Maske der Form wird für glatte Kanten supersampelt, nie der ga
 import io
 import json
 import math
+import time
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,7 @@ from fastapi.responses import Response
 from PIL import Image, ImageChops, ImageDraw
 from pydantic import BaseModel, Field
 
-from app.domain import Ausschnitt, Bogen, Vorlage
+from app.domain import MM_PRO_ZOLL, Ausschnitt, Bogen, Kopie, Motiv, Vorlage
 from app.freistellung import hintergrund_anwenden
 
 MAX_DPI = 1200
@@ -27,30 +28,8 @@ MASKE_MAX_PX = 8192
 router = APIRouter(prefix="/api/export")
 
 
-class Hintergrund(BaseModel):
-    art: Literal["original", "farbe", "transparent", "unscharf"] = "original"
-    farbe: str = "#ffffff"
-    staerke: float = Field(default=1.0, ge=0)
-    """Radius der Unschärfe in mm auf dem Motiv (nicht Pixel), damit sie bei jeder Auflösung gleich aussieht."""
-
-
-class Motiv(BaseModel):
-    id: str
-    foto_id: str
-    vorlage: Vorlage
-    ausschnitt: Ausschnitt
-    hintergrund: Hintergrund = Hintergrund()
-    anzahl: int = 1
-
-
 class MotivAnfrage(BaseModel):
     motiv: Motiv
-
-
-class Kopie(BaseModel):
-    motiv_id: str
-    x_mm: float
-    y_mm: float
 
 
 class Schnittlinie(BaseModel):
@@ -82,12 +61,27 @@ def _foto_ordner(request: Request, sitzung: str, foto_id: str) -> Path:
     return ordner
 
 
+def _ablegen(request: Request, sitzung: str, art: str, endung: str, daten: bytes) -> None:
+    """Legt jeden Export zusätzlich in DATA_DIR/exporte/<sitzung>/ ab; `fotos.aufraeumen` löscht ihn nach 24 h."""
+    try:
+        ordner = request.app.state.data_dir / "exporte" / str(uuid.UUID(sitzung))
+    except ValueError:
+        raise HTTPException(400, "X-Sitzung muss eine UUID sein")
+    ordner.mkdir(parents=True, exist_ok=True)
+    (ordner / f"{art}-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.{endung}").write_bytes(daten)
+
+
+def _in_px(mm: float, dpi: float) -> float:
+    """Einziger Weg von mm zu Pixeln bei `dpi`."""
+    return mm * dpi / MM_PRO_ZOLL
+
+
 def _px(mm: float, dpi: float) -> int:
-    return max(1, round(mm * dpi / 25.4))
+    return max(1, round(_in_px(mm, dpi)))
 
 
 def _dpi(motive: list[Motiv]) -> float:
-    return min(MAX_DPI, max(m.ausschnitt.skala * 25.4 for m in motive))
+    return min(MAX_DPI, max(m.ausschnitt.dpi for m in motive))
 
 
 def _ausschnitt(bild: Image.Image, a: Ausschnitt, groesse: tuple[int, int], fuellung) -> Image.Image:
@@ -119,22 +113,20 @@ def _maske(groesse: tuple[int, int], eckig: bool, zeichnen) -> Image.Image:
 def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
     """Eine Kopie des Motivs als RGBA in `dpi`."""
     v, a = motiv.vorlage, motiv.ausschnitt
-    nativ = (_px(v.breite_mm, a.skala * 25.4), _px(v.hoehe_mm, a.skala * 25.4))
+    nativ = (_px(v.breite_mm, a.dpi), _px(v.hoehe_mm, a.dpi))
     with Image.open(ordner / "arbeitskopie.png") as foto:
         rgb = _ausschnitt(foto.convert("RGB"), a, nativ, "white")
-    hg = motiv.hintergrund
-    maske = None
-    if hg.art != "original":
+    freistellung = None
+    if motiv.hintergrund.art != "original":
         if not (ordner / "freistellung.png").is_file():
             raise HTTPException(409, f"Freistellung für Foto {motiv.foto_id} ist noch nicht fertig")
-        with Image.open(ordner / "freistellung.png") as m:
-            maske = _ausschnitt(m.convert("L"), a, nativ, 0)
-    # staerke ist mm auf dem Motiv, hintergrund_anwenden erwartet Pixel des übergebenen Bildes
-    bild = hintergrund_anwenden(rgb, maske, {"art": hg.art, "farbe": hg.farbe, "staerke": hg.staerke * a.skala})
+        with Image.open(ordner / "freistellung.png") as f:
+            freistellung = _ausschnitt(f.convert("L"), a, nativ, 0)
+    bild = hintergrund_anwenden(rgb, freistellung, motiv.hintergrund, a.skala)
     groesse = (_px(v.breite_mm, dpi), _px(v.hoehe_mm, dpi))
     if bild.size != groesse:
         bild = bild.resize(groesse, Image.Resampling.LANCZOS)
-    r = v.eckenradius_mm * dpi / 25.4
+    r = _in_px(v.eckenradius_mm, dpi)
     form = _maske(groesse, v.form == "rechteck" and r == 0, lambda d, f: _form(d, v.form, 0, 0, groesse[0] * f, groesse[1] * f, r * f, 255))
     bild.putalpha(ImageChops.multiply(bild.getchannel("A"), form))
     return bild
@@ -142,9 +134,9 @@ def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
 
 def _schnittlinie(v: Vorlage, groesse: tuple[int, int], dpi: float, staerke_mm: float) -> tuple[Image.Image, int]:
     """L-Maske der Schnittlinie, mittig auf der Formkante; Rand = Überstand in px nach außen."""
-    h = staerke_mm * dpi / 25.4 / 2
+    h = _in_px(staerke_mm, dpi) / 2
     rand = math.ceil(h)
-    r = v.eckenradius_mm * dpi / 25.4
+    r = _in_px(v.eckenradius_mm, dpi)
     w, hh = groesse
 
     def zeichnen(d, f):
@@ -172,9 +164,9 @@ def bogen_export(anfrage: ExportAnfrage, request: Request, x_sitzung: str = Head
         raise HTTPException(422, f"Unbekannte Motive in kopien: {sorted(unbekannt)}")
     dpi = _dpi(anfrage.motive)
     warnungen = [
-        f"Motiv {m.id}: nur {m.ausschnitt.skala * 25.4:.0f} dpi (unter {MIN_DPI})"
+        f"Motiv {m.id}: nur {m.ausschnitt.dpi:.0f} dpi (unter {MIN_DPI})"
         for m in anfrage.motive
-        if m.ausschnitt.skala * 25.4 < MIN_DPI
+        if m.ausschnitt.dpi < MIN_DPI
     ]
     b = anfrage.bogen
     bogen = Image.new("RGB", (_px(b.breite_mm, dpi), _px(b.hoehe_mm, dpi)), "white")
@@ -198,12 +190,14 @@ def bogen_export(anfrage: ExportAnfrage, request: Request, x_sitzung: str = Head
 
     puffer = io.BytesIO()
     if anfrage.format == "pdf":
-        seite = (bogen.width * 25.4 / b.breite_mm, bogen.height * 25.4 / b.hoehe_mm)  # Seite exakt in mm
-        bogen.save(puffer, "PDF", dpi=seite, quality=100, subsampling=0)
+        # PDF-Format exakt in mm: dpi je Achse aus den gerundeten Pixeln
+        exakt = (bogen.width * MM_PRO_ZOLL / b.breite_mm, bogen.height * MM_PRO_ZOLL / b.hoehe_mm)
+        bogen.save(puffer, "PDF", dpi=exakt, quality=100, subsampling=0)
         typ = "application/pdf"
     else:
         bogen.save(puffer, "JPEG", dpi=(dpi, dpi), quality=100, subsampling=0)
         typ = "image/jpeg"
+    _ablegen(request, x_sitzung, "bogen", anfrage.format, puffer.getvalue())
     headers = {"X-Dpi": f"{dpi:g}", "X-Warnungen": json.dumps(warnungen)}
     return Response(puffer.getvalue(), media_type=typ, headers=headers)
 
@@ -215,4 +209,5 @@ def motiv_export(anfrage: MotivAnfrage, request: Request, x_sitzung: str = Heade
     bild = motiv_rendern(_foto_ordner(request, x_sitzung, m.foto_id), m, dpi)
     puffer = io.BytesIO()
     bild.save(puffer, "PNG", dpi=(dpi, dpi))
+    _ablegen(request, x_sitzung, "motiv", "png", puffer.getvalue())
     return Response(puffer.getvalue(), media_type="image/png", headers={"X-Dpi": f"{dpi:g}"})

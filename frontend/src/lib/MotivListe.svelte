@@ -2,21 +2,20 @@
   import type { Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
   import { exportFehler, herunterladen } from './datei';
-  import MotivBild from './MotivBild.svelte';
+  import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
-  import { STAERKE_MM } from './ausschnitt';
+  import { FARBVORGABEN, STAERKE_MM } from './hintergrund';
 
   let { sitzung, z }: { sitzung: Sitzung; z: Ansicht } = $props();
 
   // Auswahl im Arbeitsbereich. Feinere Einstellungen (eigene Farbe, Stärke) gibt es im Editor.
   const hintergruende: { wert: string; text: string; h: Hintergrund }[] = [
     { wert: 'original', text: 'Original', h: { art: 'original' } },
-    { wert: 'weiss', text: 'Weiß', h: { art: 'farbe', farbe: '#ffffff' } },
-    { wert: 'hellgrau', text: 'Hellgrau', h: { art: 'farbe', farbe: '#e6e6e6' } },
+    ...FARBVORGABEN.map((f) => ({ wert: f.farbe, text: f.text, h: { art: 'farbe', farbe: f.farbe } as Hintergrund })),
     { wert: 'unscharf', text: 'Unscharf', h: { art: 'unscharf', staerke: STAERKE_MM } },
   ];
   function hintergrundWert(h: Hintergrund) {
-    if (h.art === 'farbe') return h.farbe === '#ffffff' ? 'weiss' : h.farbe === '#e6e6e6' ? 'hellgrau' : 'eigen';
+    if (h.art === 'farbe') return FARBVORGABEN.find((f) => f.farbe === h.farbe)?.farbe ?? 'eigen';
     return h.art;
   }
   const freistellungText = { wartet: 'Freistellung wartet …', laeuft: 'Freistellung läuft …', fehler: 'Freistellung fehlgeschlagen', fertig: '' };
@@ -46,7 +45,7 @@
       <li class="motiv">
         <button class="vorschau leise" onclick={() => sitzung.motivBearbeiten(m.id)} aria-label="{m.vorlage.name} bearbeiten">
           <svg viewBox="-1 -1 {m.vorlage.breite_mm + 2} {m.vorlage.hoehe_mm + 2}" aria-hidden="true">
-            <MotivBild motiv={m} {foto} {sitzung} uid="l-{m.id}" />
+            <MotivVorschau motiv={m} {foto} {sitzung} uid="l-{m.id}" />
           </svg>
         </button>
         <div class="felder">
@@ -80,7 +79,7 @@
               aria-describedby={status !== 'fertig' ? `status-${m.id}` : undefined}
               onchange={(e) => {
                 const h = hintergruende.find((x) => x.wert === e.currentTarget.value);
-                if (h) sitzung.motivAendern(m.id, { hintergrund: h.h });
+                if (h) sitzung.motivAendern(m.id, { hintergrund: { ...h.h, kante_mm: m.hintergrund.kante_mm } });
               }}>
               {#each hintergruende as h (h.wert)}<option value={h.wert}>{h.text}</option>{/each}
               {#if hintergrundWert(m.hintergrund) === 'eigen'}<option value="eigen">Eigene Farbe</option>{/if}

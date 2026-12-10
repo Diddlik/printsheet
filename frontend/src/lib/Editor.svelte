@@ -1,13 +1,15 @@
 <script lang="ts">
   // Zuschnitt-Editor (Ticket 09): Die Form der Vorlage steht fest in der Mitte, das Foto bewegt sich darunter.
   // Konva zeichnet Foto und Abdunklung, die Gesten rechnen über die reinen Funktionen in ausschnitt.ts.
-  // Innerhalb der Form zeigt MotivBild den gewählten Hintergrund genau wie im Bogen.
+  // Innerhalb der Form zeigt MotivVorschau den gewählten Hintergrund genau wie im Bogen.
   import Konva from 'konva';
   import { onMount, untrack } from 'svelte';
   import type { Api, Ausschnitt, Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
-  import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, STAERKE_MM, zoomen, type Punkt } from './ausschnitt';
-  import MotivBild from './MotivBild.svelte';
+  import { formPfad } from './form';
+  import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, zoomen, type Punkt } from './ausschnitt';
+  import { EIGENE_FARBE, FARBVORGABEN, KANTE_MM, STAERKE_MM } from './hintergrund';
+  import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
 
   let { sitzung, api, z, motivId }: {
@@ -16,7 +18,6 @@
 
   const MIN_DPI = 300;
   const FEIN = 15; // ± Grad am Regler
-  const PRESETS = [{ text: 'Weiß', farbe: '#ffffff' }, { text: 'Hellgrau', farbe: '#e6e6e6' }];
   const statusText = { wartet: 'Freistellung wartet …', laeuft: 'Freistellung läuft …', fehler: 'Freistellung fehlgeschlagen. Nur der Original-Hintergrund ist möglich.', fertig: '' };
 
   // Das Motiv ist beim Öffnen vorhanden (App prüft das); Änderungen von außen übernimmt der Editor nicht.
@@ -62,15 +63,6 @@
 
   let stage: Konva.Stage, schicht: Konva.Layer, bild: Konva.Image;
 
-  /** Pfad der Form in Bühnen-Pixeln. */
-  function formPfad(c: CanvasRenderingContext2D) {
-    const f = form;
-    if (v.form === 'rechteck') c.roundRect(f.x, f.y, f.w, f.h, v.eckenradius_mm * k);
-    else {
-      c.moveTo(f.x + f.w, f.y + f.h / 2);
-      c.ellipse(f.x + f.w / 2, f.y + f.h / 2, f.w / 2, f.h / 2, 0, 0, Math.PI * 2);
-    }
-  }
 
   onMount(() => {
     const vorherFokus = document.activeElement as HTMLElement | null;
@@ -80,16 +72,15 @@
     const abdunkeln = new Konva.Shape({
       sceneFunc(kontext) {
         const c = kontext._context;
-        c.beginPath();
-        c.rect(0, 0, stage.width(), stage.height());
-        formPfad(c);
+        const kontur = new Path2D(formPfad(v, k, form.x, form.y)); // Form in Bühnen-Pixeln
+        const flaeche = new Path2D();
+        flaeche.rect(0, 0, stage.width(), stage.height());
+        flaeche.addPath(kontur);
         c.fillStyle = 'rgb(20 19 17 / 62%)';
-        c.fill('evenodd');
-        c.beginPath();
-        formPfad(c);
+        c.fill(flaeche, 'evenodd');
         c.strokeStyle = 'rgb(255 255 255 / 90%)';
         c.lineWidth = 1.5;
-        c.stroke();
+        c.stroke(kontur);
       },
     });
     schicht.add(bild, abdunkeln);
@@ -163,9 +154,10 @@
     a = { ...a, winkel: normalisieren(winkel) };
   }
 
+  /** Neuer Hintergrund; der weiche Rand bleibt beim Wechsel der Art erhalten. */
   function hintergrund(neu: Hintergrund) {
     merken(true);
-    h = neu;
+    h = { kante_mm: h.kante_mm, ...neu };
   }
 
   async function automatisch() {
@@ -204,7 +196,7 @@
 
   const fmt = (x: number) => x.toLocaleString('de-DE', { maximumFractionDigits: 1 });
   const hgWahl = $derived(
-    h.art === 'farbe' ? (PRESETS.find((p) => p.farbe === h.farbe)?.farbe ?? 'eigen') : h.art,
+    h.art === 'farbe' ? (FARBVORGABEN.find((p) => p.farbe === h.farbe)?.farbe ?? 'eigen') : h.art,
   );
 </script>
 
@@ -241,7 +233,7 @@
         <svg class="ueber-form" style="left: {form.x}px; top: {form.y}px; width: {form.w}px; height: {form.h}px"
           viewBox="0 0 {v.breite_mm} {v.hoehe_mm}" aria-hidden="true">
           {#if zeigeHintergrund}
-            <MotivBild motiv={{ ...motiv, ausschnitt: a, hintergrund: h } satisfies Motiv} {foto} {sitzung} uid="editor" kontur="transparent" />
+            <MotivVorschau motiv={{ ...motiv, ausschnitt: a, hintergrund: h } satisfies Motiv} {foto} {sitzung} uid="editor" kontur="transparent" />
           {/if}
           {#if hilfe && hilfslinien}
             <g class="hilfe">
@@ -312,7 +304,7 @@
               <input type="radio" name="hg" checked={hgWahl === 'original'} onchange={() => hintergrund({ art: 'original' })} />
               <span class="muster original"></span>Original
             </label>
-            {#each PRESETS as p (p.farbe)}
+            {#each FARBVORGABEN as p (p.farbe)}
               <label class:aktiv={hgWahl === p.farbe}>
                 <input type="radio" name="hg" checked={hgWahl === p.farbe} onchange={() => hintergrund({ art: 'farbe', farbe: p.farbe })} />
                 <span class="muster" style="background: {p.farbe}"></span>{p.text}
@@ -320,8 +312,8 @@
             {/each}
             <label class:aktiv={hgWahl === 'eigen'}>
               <input type="radio" name="hg" checked={hgWahl === 'eigen'}
-                onchange={() => hintergrund({ art: 'farbe', farbe: hgWahl === 'eigen' ? h.farbe : '#cfe0f0' })} />
-              <span class="muster" style="background: {hgWahl === 'eigen' ? h.farbe : '#cfe0f0'}"></span>Farbe
+                onchange={() => hintergrund({ art: 'farbe', farbe: hgWahl === 'eigen' ? h.farbe : EIGENE_FARBE })} />
+              <span class="muster" style="background: {hgWahl === 'eigen' ? h.farbe : EIGENE_FARBE}"></span>Farbe
             </label>
             <label class:aktiv={hgWahl === 'unscharf'}>
               <input type="radio" name="hg" checked={hgWahl === 'unscharf'}
@@ -339,6 +331,13 @@
               <span class="klein">Stärke {fmt(h.staerke ?? STAERKE_MM)} mm</span>
               <input type="range" min="0.2" max="4" step="0.1" value={h.staerke ?? STAERKE_MM}
                 oninput={(e) => hintergrund({ art: 'unscharf', staerke: +e.currentTarget.value })} />
+            </label>
+          {/if}
+          {#if h.art !== 'original'}
+            <label class="regler">
+              <span class="klein">Kante weich {fmt(h.kante_mm ?? KANTE_MM)} mm</span>
+              <input type="range" min="0" max="2" step="0.1" value={h.kante_mm ?? KANTE_MM}
+                oninput={(e) => hintergrund({ ...h, kante_mm: +e.currentTarget.value })} />
             </label>
           {/if}
         </fieldset>
