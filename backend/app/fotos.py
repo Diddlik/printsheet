@@ -101,21 +101,24 @@ def _hooks_ausfuehren(foto: Foto) -> None:
             log.exception("nach_upload-Hook %s fehlgeschlagen für Foto %s", callback, foto.id)
 
 
-def aufraeumen(fotos_dir: Path, max_alter_s: float = 24 * 3600) -> None:
-    """Löscht Foto-Ordner, deren Original älter als `max_alter_s` ist, und danach leere Sitzungen."""
+def aufraeumen(data_dir: Path, max_alter_s: float = 24 * 3600) -> None:
+    """Löscht Foto-Ordner, deren Original älter als `max_alter_s` ist, ebenso alte Exporte, danach leere Sitzungen."""
     grenze = time.time() - max_alter_s
-    for original in fotos_dir.glob("*/*/original.*"):
+    for original in data_dir.glob("fotos/*/*/original.*"):
         if original.stat().st_mtime < grenze:
             shutil.rmtree(original.parent, ignore_errors=True)
-    for sitzung in fotos_dir.glob("*/"):
+    for export in data_dir.glob("exporte/*/*"):
+        if export.stat().st_mtime < grenze:
+            export.unlink(missing_ok=True)
+    for sitzung in [*data_dir.glob("fotos/*/"), *data_dir.glob("exporte/*/")]:
         with contextlib.suppress(OSError):
             sitzung.rmdir()  # nur leere Ordner gehen weg
 
 
-def _aufraeumen_stuendlich(fotos_dir: Path) -> None:
+def _aufraeumen_stuendlich(data_dir: Path) -> None:
     while True:
         try:
-            aufraeumen(fotos_dir)
+            aufraeumen(data_dir)
         except Exception:
             log.exception("Aufräumen fehlgeschlagen")
         time.sleep(3600)
@@ -124,7 +127,7 @@ def _aufraeumen_stuendlich(fotos_dir: Path) -> None:
 def einbinden(app: FastAPI) -> None:
     """Hängt /api/fotos an die App und startet den Aufräumjob (sofort, dann stündlich)."""
     fotos_dir = app.state.data_dir / "fotos"
-    threading.Thread(target=_aufraeumen_stuendlich, args=(fotos_dir,), daemon=True).start()
+    threading.Thread(target=_aufraeumen_stuendlich, args=(app.state.data_dir,), daemon=True).start()
     router = APIRouter(prefix="/api/fotos")
 
     def pfad(sitzung: str, foto_id: str) -> Path:

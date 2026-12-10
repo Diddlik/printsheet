@@ -13,7 +13,7 @@ Dockerfile          mehrstufig: Node baut das Frontend, Python-Runtime mit OpenV
 docker-compose.yml  Port 8080, Volume ./data:/data, devices /dev/dri
 ```
 
-`DATA_DIR` (Standard `/data`, in Tests ein tmp-Ordner) enthält `fotos/<sitzung>/<foto_id>/…` und `vorlagen.json`, `boegen.json`.
+`DATA_DIR` (Standard `/data`, in Tests ein tmp-Ordner) enthält `fotos/<sitzung>/<foto_id>/…`, `exporte/<sitzung>/…` (jeder Export als Datei, gelöscht nach 24 h wie die Fotos) und `vorlagen.json`, `boegen.json`.
 
 ## Konventionen
 

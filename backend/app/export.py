@@ -7,6 +7,7 @@ pro mm). Nur die Maske der Form wird für glatte Kanten supersampelt, nie der ga
 import io
 import json
 import math
+import time
 import uuid
 from pathlib import Path
 from typing import Literal
@@ -58,6 +59,16 @@ def _foto_ordner(request: Request, sitzung: str, foto_id: str) -> Path:
     if not (ordner / "arbeitskopie.png").is_file():
         raise HTTPException(404, f"Foto {foto_id} nicht gefunden")
     return ordner
+
+
+def _ablegen(request: Request, sitzung: str, art: str, endung: str, daten: bytes) -> None:
+    """Legt jeden Export zusätzlich in DATA_DIR/exporte/<sitzung>/ ab; `fotos.aufraeumen` löscht ihn nach 24 h."""
+    try:
+        ordner = request.app.state.data_dir / "exporte" / str(uuid.UUID(sitzung))
+    except ValueError:
+        raise HTTPException(400, "X-Sitzung muss eine UUID sein")
+    ordner.mkdir(parents=True, exist_ok=True)
+    (ordner / f"{art}-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.{endung}").write_bytes(daten)
 
 
 def _in_px(mm: float, dpi: float) -> float:
@@ -186,6 +197,7 @@ def bogen_export(anfrage: ExportAnfrage, request: Request, x_sitzung: str = Head
     else:
         bogen.save(puffer, "JPEG", dpi=(dpi, dpi), quality=100, subsampling=0)
         typ = "image/jpeg"
+    _ablegen(request, x_sitzung, "bogen", anfrage.format, puffer.getvalue())
     headers = {"X-Dpi": f"{dpi:g}", "X-Warnungen": json.dumps(warnungen)}
     return Response(puffer.getvalue(), media_type=typ, headers=headers)
 
@@ -197,4 +209,5 @@ def motiv_export(anfrage: MotivAnfrage, request: Request, x_sitzung: str = Heade
     bild = motiv_rendern(_foto_ordner(request, x_sitzung, m.foto_id), m, dpi)
     puffer = io.BytesIO()
     bild.save(puffer, "PNG", dpi=(dpi, dpi))
+    _ablegen(request, x_sitzung, "motiv", "png", puffer.getvalue())
     return Response(puffer.getvalue(), media_type="image/png", headers={"X-Dpi": f"{dpi:g}"})
