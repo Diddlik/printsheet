@@ -8,11 +8,14 @@ Ablage unter `DATA_DIR/fotos/<sitzung>/<foto_id>/`:
 - `foto.json`          Felder von `Foto` laut Spec
 """
 
+import contextlib
 import io
 import json
 import logging
 import os
+import shutil
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -78,8 +81,30 @@ def _hooks_ausfuehren(foto: Foto) -> None:
             log.exception("nach_upload-Hook %s fehlgeschlagen für Foto %s", callback, foto.id)
 
 
+def aufraeumen(fotos_dir: Path, max_alter_s: float = 24 * 3600) -> None:
+    """Löscht Foto-Ordner, deren Original älter als `max_alter_s` ist, und danach leere Sitzungen."""
+    grenze = time.time() - max_alter_s
+    for original in fotos_dir.glob("*/*/original.*"):
+        if original.stat().st_mtime < grenze:
+            shutil.rmtree(original.parent, ignore_errors=True)
+    for sitzung in fotos_dir.glob("*/"):
+        with contextlib.suppress(OSError):
+            sitzung.rmdir()  # nur leere Ordner gehen weg
+
+
+def _aufraeumen_stuendlich(fotos_dir: Path) -> None:
+    while True:
+        try:
+            aufraeumen(fotos_dir)
+        except Exception:
+            log.exception("Aufräumen fehlgeschlagen")
+        time.sleep(3600)
+
+
 def einbinden(app: FastAPI) -> None:
+    """Hängt /api/fotos an die App und startet den Aufräumjob (sofort, dann stündlich)."""
     fotos_dir = app.state.data_dir / "fotos"
+    threading.Thread(target=_aufraeumen_stuendlich, args=(fotos_dir,), daemon=True).start()
     router = APIRouter(prefix="/api/fotos")
 
     def pfad(sitzung: str, foto_id: str) -> Path:

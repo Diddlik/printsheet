@@ -1,5 +1,7 @@
 import io
+import os
 import threading
+import time
 import uuid
 
 import pytest
@@ -118,6 +120,28 @@ def test_nach_upload_hook_laeuft_im_hintergrund_und_kann_foto_aendern(client, mo
     assert threads[0] is not threading.main_thread()
     aktuell = client.get(f"/api/fotos/{foto['id']}", headers={"X-Sitzung": SITZUNG}).json()
     assert aktuell["freistellung"] == "fertig"
+
+
+def test_aufraeumen_loescht_fotos_aelter_als_24_stunden(client, tmp_path):
+    alt = hochladen(client, bild()).json()["id"]
+    neu = hochladen(client, bild()).json()["id"]
+    vor_25_stunden = time.time() - 25 * 3600
+    for datei in (tmp_path / "fotos" / SITZUNG / alt).iterdir():
+        os.utime(datei, (vor_25_stunden, vor_25_stunden))
+
+    fotos.aufraeumen(tmp_path / "fotos")
+
+    assert client.get(f"/api/fotos/{alt}", headers={"X-Sitzung": SITZUNG}).status_code == 404
+    assert client.get(f"/api/fotos/{neu}", headers={"X-Sitzung": SITZUNG}).status_code == 200
+
+
+def test_aufraeumen_entfernt_leere_sitzungen_und_verkraftet_fehlenden_ordner(client, tmp_path):
+    fotos.aufraeumen(tmp_path / "fotos")
+    hochladen(client, bild())
+
+    fotos.aufraeumen(tmp_path / "fotos", max_alter_s=-1)
+
+    assert list((tmp_path / "fotos").iterdir()) == []
 
 
 @pytest.mark.parametrize("format,name", [("PNG", "foto.png"), ("HEIF", "IMG_0001.HEIC")])
