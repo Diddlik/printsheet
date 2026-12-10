@@ -1,7 +1,14 @@
+import io
+import uuid
+
 import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.ausrichtung import ausrichten
 from app.domain import Vorlage
+from app.fotos import Foto
+from app.main import create_app
 
 GESICHT = {"x": 1800, "y": 1500, "w": 400, "h": 500, "augen": [[1900, 1700], [2100, 1700]]}
 PASS_DE = Vorlage(name="Pass", form="rechteck", breite_mm=35, hoehe_mm=45, regel="pass_de")
@@ -49,3 +56,21 @@ def test_zu_grosser_ausschnitt_wird_verkleinert():
 
     # 50 mm × 25 px = 1250 px > 1000 px Foto, also skala 20 und mittig
     assert werte(ausrichten(QUADRAT, 1000, 1000, klein)) == pytest.approx((500, 500, 20, 0))
+
+
+def test_api_richtet_nach_gespeichertem_gesicht_aus(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+    sitzung = {"X-Sitzung": str(uuid.uuid4())}
+    puffer = io.BytesIO()
+    Image.new("RGB", (4000, 4000)).save(puffer, format="PNG")
+    foto = client.post("/api/fotos", files={"datei": ("f.png", puffer.getvalue())}, headers=sitzung).json()
+    Foto.laden(tmp_path / "fotos" / sitzung["X-Sitzung"] / foto["id"]).aktualisieren(gesicht=GESICHT)
+    anfrage = {"foto_id": foto["id"], "vorlage": QUADRAT.model_dump()}
+
+    antwort = client.post("/api/ausrichtung", json=anfrage, headers=sitzung)
+
+    assert antwort.status_code == 200
+    assert antwort.json() == pytest.approx({"cx": 2000, "cy": 1750, "skala": 25, "winkel": 0})
+    fremde_sitzung = {"X-Sitzung": str(uuid.uuid4())}
+    assert client.post("/api/ausrichtung", json=anfrage, headers=fremde_sitzung).status_code == 404

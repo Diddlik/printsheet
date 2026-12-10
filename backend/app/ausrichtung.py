@@ -4,7 +4,11 @@ Die Regeln sind reine Funktionen: Vorlage + Gesicht (Pixel des EXIF-gedrehten Or
 → (cx, cy, skala). `einpassen` schiebt bzw. verkleinert den Ausschnitt danach ins Foto.
 """
 
+from fastapi import FastAPI, Header
+from pydantic import BaseModel
+
 from app.domain import Ausschnitt, Vorlage
+from app.fotos import Foto
 
 KOPF_FAKTOR = 1.45  # Kinn bis Scheitel ≈ Höhe der Gesichtsbox × 1,45 (nach oben erweitert)
 
@@ -44,3 +48,17 @@ def ausrichten(v: Vorlage, breite_px: int, hoehe_px: int, gesicht: dict | None) 
     if gesicht is None:
         return einpassen(v, breite_px, hoehe_px, breite_px / 2, hoehe_px / 2, float("inf"))
     return einpassen(v, breite_px, hoehe_px, *REGELN[v.regel](v, gesicht))
+
+
+class Anfrage(BaseModel):
+    foto_id: str
+    vorlage: Vorlage
+
+
+def einbinden(app: FastAPI) -> None:
+    """Hängt POST /api/ausrichtung an die App (nach `fotos.einbinden`)."""
+
+    @app.post("/api/ausrichtung")
+    def ausrichtung(anfrage: Anfrage, x_sitzung: str = Header()) -> Ausschnitt:
+        foto = Foto.laden(app.state.foto_ordner(x_sitzung, anfrage.foto_id))
+        return ausrichten(anfrage.vorlage, foto.breite_px, foto.hoehe_px, foto.gesicht)
