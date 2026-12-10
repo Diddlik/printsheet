@@ -1,5 +1,5 @@
 # 08 Frontend: Arbeitsbereich
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 01
 
@@ -12,3 +12,7 @@ Siehe REQUIREMENTS.md (UI/UX, Seitenaufbau, Start) und `../spec.md` (API). Ein t
 - Überlauf: Kopien rot neben dem Bogen, Export gesperrt, Knöpfe zum Lösen (Anzahl verringern, größerer Bogen, Bogen drehen)
 - Exportknopf immer sichtbar
 - Responsiv, touchfreundlich, barrierearm, auf Deutsch. Sorgfältiges visuelles Design.
+
+## Answer
+API-Client `frontend/src/lib/api.ts`, Sitzungs-Store `frontend/src/lib/sitzung.ts` (localStorage, Rückgängig/Wiederholen, Überlauf lösen) und Arbeitsbereich mit SVG-Bogenvorschau, Einrasten (`einrasten.ts`), Motiv-, Foto- und Bogen-Leiste.
+Einstiegspunkte für 09/10: `sitzung.editorMotiv` / `motivBearbeiten(id)` / `motivAendern(id, …)` und `sitzung.exportDialog` / `exportOeffnen()` / `exportDaten()`. Die Overlays werden in `App.svelte` eingehängt.
