@@ -15,6 +15,7 @@ from collections.abc import Callable
 from PIL import Image, ImageFilter
 
 from app import fotos
+from app.domain import Hintergrund
 
 log = logging.getLogger(__name__)
 
@@ -74,8 +75,8 @@ class BiRefNet:
         logits = self.session.run(None, {self.eingabe: tensor})[0][0, 0]
         pred = 1 / (1 + np.exp(-logits))
         pred = (pred - pred.min()) / max(pred.max() - pred.min(), 1e-6)
-        maske = Image.fromarray((pred * 255).astype(np.uint8), mode="L")
-        return maske.resize(bild.size, Image.Resampling.LANCZOS)
+        freigestellt = Image.fromarray((pred * 255).astype(np.uint8), mode="L")
+        return freigestellt.resize(bild.size, Image.Resampling.LANCZOS)
 
 
 def _freistellen(foto: fotos.Foto) -> None:
@@ -85,10 +86,10 @@ def _freistellen(foto: fotos.Foto) -> None:
         if modell is None:
             modell = BiRefNet(MODELL_PFAD)
         with Image.open(foto.arbeitskopie) as bild:
-            maske = modell(bild.convert("RGB")).convert("L")
-        maske.save(foto.ordner / "freistellung.png")
-        maske.thumbnail((fotos.VORSCHAU_KANTE, fotos.VORSCHAU_KANTE))
-        maske.save(foto.ordner / "freistellung_vorschau.png")
+            freigestellt = modell(bild.convert("RGB")).convert("L")
+        freigestellt.save(foto.ordner / "freistellung.png")
+        freigestellt.thumbnail((fotos.VORSCHAU_KANTE, fotos.VORSCHAU_KANTE))
+        freigestellt.save(foto.ordner / "freistellung_vorschau.png")
         foto.aktualisieren(freistellung="fertig")
     except Exception:
         log.exception("Freistellung fehlgeschlagen für Foto %s", foto.id)
@@ -117,25 +118,24 @@ def einplanen(foto: fotos.Foto) -> None:
 fotos.nach_upload.append(einplanen)
 
 
-def hintergrund_anwenden(rgb: Image.Image, maske: Image.Image, hintergrund: dict) -> Image.Image:
+def hintergrund_anwenden(rgb: Image.Image, freistellung: Image.Image | None, hintergrund: Hintergrund, skala: float) -> Image.Image:
     """Setzt den Hintergrund hinter die Person und gibt RGBA zurück.
 
-    `maske` (Modus L, gleiche Größe wie `rgb`): 255 = Person, 0 = Hintergrund.
-    `hintergrund` laut Spec `{art, farbe?, staerke?}`. `staerke` ist der Radius des
-    Gaußschen Weichzeichners in Pixeln von `rgb` (Standard 10).
+    `freistellung` (Modus L, gleiche Größe wie `rgb`): 255 = Person, 0 = Hintergrund; bei „original“ None erlaubt.
+    `skala` = Pixel von `rgb` pro mm, rechnet die mm-Werte von `hintergrund` in Pixel um.
     """
     rgb = rgb.convert("RGB")
-    art = hintergrund["art"]
+    art = hintergrund.art
     if art == "original":
         return rgb.convert("RGBA")
     if art == "transparent":
         ergebnis = rgb.convert("RGBA")
-        ergebnis.putalpha(maske)
+        ergebnis.putalpha(freistellung)
         return ergebnis
     if art == "farbe":
-        hinten = Image.new("RGB", rgb.size, hintergrund.get("farbe", "#ffffff"))
+        hinten = Image.new("RGB", rgb.size, hintergrund.farbe)
     elif art == "unscharf":
-        hinten = rgb.filter(ImageFilter.GaussianBlur(hintergrund.get("staerke", 10)))
+        hinten = rgb.filter(ImageFilter.GaussianBlur(hintergrund.staerke * skala))
     else:
         raise ValueError(f"Unbekannter Hintergrund: {art}")
-    return Image.composite(rgb, hinten, maske).convert("RGBA")
+    return Image.composite(rgb, hinten, freistellung).convert("RGBA")

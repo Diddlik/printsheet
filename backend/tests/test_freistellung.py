@@ -9,6 +9,7 @@ from PIL import Image
 
 from app import fotos, freistellung
 from app.fotos import Foto
+from app.domain import Hintergrund
 from app.freistellung import hintergrund_anwenden
 from app.main import create_app
 
@@ -19,9 +20,9 @@ def person_links():
     """4×1-Bild: links 2 px Person (rot), rechts 2 px Hintergrund (blau)."""
     rgb = Image.new("RGB", (4, 1), BLAU)
     rgb.paste(ROT, (0, 0, 2, 1))
-    maske = Image.new("L", (4, 1), 0)
-    maske.paste(255, (0, 0, 2, 1))
-    return rgb, maske
+    freistellung = Image.new("L", (4, 1), 0)
+    freistellung.paste(255, (0, 0, 2, 1))
+    return rgb, freistellung
 
 
 def pixel(bild):
@@ -29,26 +30,26 @@ def pixel(bild):
 
 
 def test_original_laesst_bild_unveraendert():
-    rgb, maske = person_links()
+    rgb, freistellung = person_links()
 
-    ergebnis = hintergrund_anwenden(rgb, maske, {"art": "original"})
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="original"), skala=1)
 
     assert ergebnis.mode == "RGBA"
     assert pixel(ergebnis) == [(*ROT, 255)] * 2 + [(*BLAU, 255)] * 2
 
 
 def test_farbe_ersetzt_hintergrund():
-    rgb, maske = person_links()
+    rgb, freistellung = person_links()
 
-    ergebnis = hintergrund_anwenden(rgb, maske, {"art": "farbe", "farbe": "#00ff00"})
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="farbe", farbe="#00ff00"), skala=1)
 
     assert pixel(ergebnis) == [(*ROT, 255)] * 2 + [(0, 255, 0, 255)] * 2
 
 
 def test_transparent_macht_hintergrund_durchsichtig():
-    rgb, maske = person_links()
+    rgb, freistellung = person_links()
 
-    ergebnis = hintergrund_anwenden(rgb, maske, {"art": "transparent"})
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="transparent"), skala=1)
 
     assert [p[3] for p in pixel(ergebnis)] == [255, 255, 0, 0]
     assert pixel(ergebnis)[:2] == [(*ROT, 255)] * 2
@@ -58,10 +59,10 @@ def test_unscharf_weicht_nur_den_hintergrund_auf():
     rgb = Image.new("RGB", (21, 1), BLAU)
     rgb.paste(ROT, (10, 0, 11, 1))  # rote Linie im Hintergrund, Person ist Pixel 0
     rgb.putpixel((0, 0), (0, 255, 0))
-    maske = Image.new("L", (21, 1), 0)
-    maske.putpixel((0, 0), 255)
+    freistellung = Image.new("L", (21, 1), 0)
+    freistellung.putpixel((0, 0), 255)
 
-    ergebnis = hintergrund_anwenden(rgb, maske, {"art": "unscharf", "staerke": 3})
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="unscharf", staerke=3), skala=1)
 
     assert ergebnis.getpixel((0, 0)) == (0, 255, 0, 255)
     rot, _, blau, alpha = ergebnis.getpixel((10, 0))
@@ -70,10 +71,10 @@ def test_unscharf_weicht_nur_den_hintergrund_auf():
 
 
 def test_unbekannte_art_gibt_fehler():
-    rgb, maske = person_links()
+    rgb, freistellung = person_links()
 
     with pytest.raises(ValueError):
-        hintergrund_anwenden(rgb, maske, {"art": "bild"})
+        hintergrund_anwenden(rgb, freistellung, Hintergrund.model_construct(art="bild"), skala=1)
 
 
 # --- Warteschlange und API ----------------------------------------------------
