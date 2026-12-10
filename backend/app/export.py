@@ -5,6 +5,7 @@ pro mm). Nur die Maske der Form wird für glatte Kanten supersampelt, nie der ga
 """
 
 import io
+import json
 import math
 import uuid
 from pathlib import Path
@@ -13,12 +14,13 @@ from typing import Literal
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from PIL import Image, ImageChops, ImageDraw
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.domain import Ausschnitt, Vorlage
+from app.domain import Ausschnitt, Bogen, Vorlage
 from app.hintergrund import hintergrund_anwenden
 
 MAX_DPI = 1200
+MIN_DPI = 300
 SUPERSAMPLE = 4
 MASKE_MAX_PX = 8192
 
@@ -42,6 +44,31 @@ class Motiv(BaseModel):
 
 class MotivAnfrage(BaseModel):
     motiv: Motiv
+
+
+class Kopie(BaseModel):
+    motiv_id: str
+    x_mm: float
+    y_mm: float
+
+
+class Schnittlinie(BaseModel):
+    an: bool = True
+    farbe: str = "#c8c8c8"
+    staerke_mm: float = Field(default=0.25, gt=0)
+
+
+class Schnittmarken(BaseModel):
+    an: bool = False
+
+
+class ExportAnfrage(BaseModel):
+    format: Literal["jpg", "pdf"]
+    bogen: Bogen
+    motive: list[Motiv] = Field(min_length=1)
+    kopien: list[Kopie]
+    schnittlinie: Schnittlinie = Schnittlinie()
+    schnittmarken: Schnittmarken = Schnittmarken()
 
 
 def _foto_ordner(request: Request, sitzung: str, foto_id: str) -> Path:
@@ -109,6 +136,74 @@ def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
     form = _maske(groesse, v.form == "rechteck" and r == 0, lambda d, f: _form(d, v.form, 0, 0, groesse[0] * f, groesse[1] * f, r * f, 255))
     bild.putalpha(ImageChops.multiply(bild.getchannel("A"), form))
     return bild
+
+
+def _schnittlinie(v: Vorlage, groesse: tuple[int, int], dpi: float, staerke_mm: float) -> tuple[Image.Image, int]:
+    """L-Maske der Schnittlinie, mittig auf der Formkante; Rand = Überstand in px nach außen."""
+    h = staerke_mm * dpi / 25.4 / 2
+    rand = math.ceil(h)
+    r = v.eckenradius_mm * dpi / 25.4
+    w, hh = groesse
+
+    def zeichnen(d, f):
+        _form(d, v.form, (rand - h) * f, (rand - h) * f, (rand + w + h) * f, (rand + hh + h) * f, (r + h) * f, 255)
+        _form(d, v.form, (rand + h) * f, (rand + h) * f, (rand + w - h) * f, (rand + hh - h) * f, max(0, r - h) * f, 0)
+
+    return _maske((w + 2 * rand, hh + 2 * rand), False, zeichnen), rand
+
+
+def _schnittmarken(draw: ImageDraw.ImageDraw, x: int, y: int, groesse: tuple[int, int], dpi: float) -> None:
+    """Kurze Linien in Verlängerung der Kanten, 1–3 mm außerhalb jeder Ecke."""
+    a, b, breite = _px(1, dpi), _px(3, dpi), _px(0.25, dpi)
+    for ex in (x, x + groesse[0]):
+        for ey in (y, y + groesse[1]):
+            sx = -1 if ex == x else 1
+            sy = -1 if ey == y else 1
+            draw.line((ex + sx * a, ey, ex + sx * b, ey), fill="black", width=breite)
+            draw.line((ex, ey + sy * a, ex, ey + sy * b), fill="black", width=breite)
+
+
+@router.post("")
+def bogen_export(anfrage: ExportAnfrage, request: Request, x_sitzung: str = Header()):
+    motive = {m.id: m for m in anfrage.motive}
+    if unbekannt := {k.motiv_id for k in anfrage.kopien} - motive.keys():
+        raise HTTPException(422, f"Unbekannte Motive in kopien: {sorted(unbekannt)}")
+    dpi = _dpi(anfrage.motive)
+    warnungen = [
+        f"Motiv {m.id}: nur {m.ausschnitt.skala * 25.4:.0f} dpi (unter {MIN_DPI})"
+        for m in anfrage.motive
+        if m.ausschnitt.skala * 25.4 < MIN_DPI
+    ]
+    b = anfrage.bogen
+    bogen = Image.new("RGB", (_px(b.breite_mm, dpi), _px(b.hoehe_mm, dpi)), "white")
+    zeichnen = ImageDraw.Draw(bogen)
+    linie = anfrage.schnittlinie
+    for m in anfrage.motive:
+        positionen = [(_px(k.x_mm, dpi), _px(k.y_mm, dpi)) for k in anfrage.kopien if k.motiv_id == m.id]
+        if not positionen:
+            continue
+        bild = motiv_rendern(_foto_ordner(request, x_sitzung, m.foto_id), m, dpi)
+        if linie.an:
+            linienmaske, rand = _schnittlinie(m.vorlage, bild.size, dpi, linie.staerke_mm)
+            farbe = Image.new("RGB", linienmaske.size, linie.farbe)
+        for x, y in positionen:
+            if anfrage.schnittmarken.an:
+                _schnittmarken(zeichnen, x, y, bild.size, dpi)
+            bogen.paste(bild, (x, y), bild)  # transparent wird Weiß
+            if linie.an:
+                bogen.paste(farbe, (x - rand, y - rand), linienmaske)
+        del bild
+
+    puffer = io.BytesIO()
+    if anfrage.format == "pdf":
+        seite = (bogen.width * 25.4 / b.breite_mm, bogen.height * 25.4 / b.hoehe_mm)  # Seite exakt in mm
+        bogen.save(puffer, "PDF", dpi=seite, quality=100, subsampling=0)
+        typ = "application/pdf"
+    else:
+        bogen.save(puffer, "JPEG", dpi=(dpi, dpi), quality=100, subsampling=0)
+        typ = "image/jpeg"
+    headers = {"X-Dpi": f"{dpi:g}", "X-Warnungen": json.dumps(warnungen)}
+    return Response(puffer.getvalue(), media_type=typ, headers=headers)
 
 
 @router.post("/motiv")

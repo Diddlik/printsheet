@@ -135,3 +135,102 @@ def test_rechteck_ohne_eckenradius_ist_voll_deckend(client):
     m = motiv(hochladen(client, flaeche("red")))
 
     assert motiv_png(client, m).getchannel("A").getextrema() == (255, 255)
+
+
+def nah(pixel, farbe, toleranz=3):
+    return all(abs(a - b) <= toleranz for a, b in zip(pixel, farbe))
+
+
+ROT, WEISS, GRAU = (255, 0, 0), (255, 255, 255), (192, 192, 192)
+
+
+def test_bogen_jpg_hat_dpi_des_motivs_und_exakte_masse(client):
+    m = motiv(hochladen(client, flaeche("red")), skala=20, form="kreis", breite_mm=10, hoehe_mm=10)
+
+    antwort = export(client, [m], [("m1", 10, 20)])
+
+    assert antwort.headers["content-type"] == "image/jpeg"
+    assert antwort.headers["X-Dpi"] == "508"
+    assert json.loads(antwort.headers["X-Warnungen"]) == []
+    bild = Image.open(io.BytesIO(antwort.content))
+    assert bild.size == (2000, 3000)  # 100×150 mm bei 20 px/mm
+    assert bild.info["dpi"] == pytest.approx((508, 508), abs=0.5)
+    assert nah(bild.getpixel((300, 500)), ROT)  # Kreismitte
+    assert nah(bild.getpixel((202, 402)), WEISS)  # Ecke außerhalb des Kreises
+    assert nah(bild.getpixel((100, 100)), WEISS)  # leerer Bogen
+
+
+def test_schwaches_motiv_wird_hochgerechnet_und_gewarnt(client):
+    scharf = motiv(hochladen(client, flaeche("red")), skala=20)
+    schwach = motiv(hochladen(client, flaeche("blue")), skala=5) | {"id": "m2"}
+
+    antwort = export(client, [scharf, schwach], [("m1", 10, 10), ("m2", 30, 10)])
+
+    assert antwort.headers["X-Dpi"] == "508"
+    warnungen = json.loads(antwort.headers["X-Warnungen"])
+    assert len(warnungen) == 1 and "m2" in warnungen[0] and "127" in warnungen[0]
+    bild = Image.open(io.BytesIO(antwort.content))
+    assert nah(bild.getpixel((601, 201)), (0, 0, 255))  # links oben im 10×8-mm-Feld ab (600, 200)
+    assert nah(bild.getpixel((798, 358)), (0, 0, 255))  # rechts unten
+    assert nah(bild.getpixel((801, 361)), WEISS)
+
+
+def test_dpi_hoechstens_1200(client):
+    m = motiv(hochladen(client, flaeche("red")), skala=100)
+
+    antwort = export(client, [m], [("m1", 2, 2)], bogen=(20, 20))
+
+    assert antwort.headers["X-Dpi"] == "1200"
+    assert Image.open(io.BytesIO(antwort.content)).size == (945, 945)
+
+
+def test_schnittlinie_liegt_mittig_auf_der_formkante(client):
+    m = motiv(hochladen(client, flaeche("red")), skala=20)
+
+    ohne = Image.open(io.BytesIO(export(client, [m], [("m1", 10, 20)]).content))
+    mit = Image.open(io.BytesIO(export(client, [m], [("m1", 10, 20)], schnittlinie=True).content))
+
+    # linke Kante bei x = 200 px, Linie 0,25 mm = 5 px breit
+    assert nah(ohne.getpixel((199, 450)), WEISS)
+    assert nah(mit.getpixel((199, 450)), GRAU, 10)
+    assert nah(mit.getpixel((200, 450)), GRAU, 10)
+    assert nah(mit.getpixel((195, 450)), WEISS)
+    assert nah(mit.getpixel((205, 450)), ROT)
+
+
+def test_schnittmarken_an_den_ecken_ausserhalb_des_motivs(client):
+    m = motiv(hochladen(client, flaeche("red")), skala=20)
+
+    ohne = Image.open(io.BytesIO(export(client, [m], [("m1", 10, 20)]).content))
+    mit = Image.open(io.BytesIO(export(client, [m], [("m1", 10, 20)], schnittmarken=True).content))
+
+    # Ecke links oben bei (200, 400): Marke 1–3 mm links davon auf der Kantenlinie
+    assert nah(ohne.getpixel((160, 400)), WEISS)
+    assert max(mit.getpixel((160, 400))) < 60
+    assert nah(mit.getpixel((205, 405)), ROT)
+
+
+def test_pdf_hat_seitengroesse_exakt_in_mm_und_bild_ohne_neuberechnung(client):
+    m = motiv(hochladen(client, flaeche("red")), skala=20)
+
+    antwort = export(client, [m], [("m1", 10, 20)], format="pdf", bogen=(101.3, 150))
+
+    assert antwort.headers["content-type"] == "application/pdf"
+    pdf = antwort.content
+    breite, hoehe = map(float, re.search(rb"/MediaBox \[\s*0 0 ([\d.]+) ([\d.]+)\s*\]", pdf).groups())
+    assert breite / 72 * 25.4 == pytest.approx(101.3, abs=0.01)
+    assert hoehe / 72 * 25.4 == pytest.approx(150, abs=0.01)
+    assert b"/Width 2026" in pdf and b"/Height 3000" in pdf
+
+
+def test_unbekanntes_motiv_in_kopien_ist_fehler(client):
+    m = motiv(hochladen(client, flaeche("red")))
+
+    antwort = client.post(
+        "/api/export",
+        json={"format": "jpg", "bogen": {"name": "B", "breite_mm": 100, "hoehe_mm": 150}, "motive": [m],
+              "kopien": [{"motiv_id": "gibtsnicht", "x_mm": 0, "y_mm": 0}]},
+        headers=H,
+    )
+
+    assert antwort.status_code == 422
