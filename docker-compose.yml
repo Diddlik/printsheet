@@ -2,7 +2,7 @@ services:
   printsheet:
     image: ghcr.io/diddlik/printsheet:latest
     ports:
-      - "8080:8080"
+      - "${PRINTSHEET_PORT:-8080}:8080"
     volumes:
       - ./data:/data
     devices:

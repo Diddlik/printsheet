@@ -32,4 +32,4 @@ GitHub Actions baut bei jedem Push auf `main` das Image `ghcr.io/diddlik/printsh
 docker compose pull && docker compose up -d
 ```
 
-Die App läuft dann unter `http://<server-ip>:8080`. Daten liegen in `./data`. `/dev/dri` wird für die Freistellung per OpenVINO durchgereicht. `GET /api/health` meldet unter `gpu`, ob `GPU` oder `CPU` genutzt wird.
+Die App läuft dann unter `http://<server-ip>:8080`. Einen anderen Port setzt `PRINTSHEET_PORT` in einer `.env` neben der `docker-compose.yml`. Daten liegen in `./data`. `/dev/dri` wird für die Freistellung per OpenVINO durchgereicht. `GET /api/health` meldet unter `gpu`, ob `GPU` oder `CPU` genutzt wird.
