@@ -255,6 +255,13 @@ export function createSitzung(api: Api, speicher: Storage) {
     motivAendern(motivId: string, aenderung: Partial<Pick<Motiv, 'ausschnitt' | 'hintergrund'>>) {
       schritt((z) => ({ ...z, motive: z.motive.map((m) => (m.id === motivId ? { ...m, ...aenderung } : m)) }));
     },
+    /** „Bogen füllen“: dieselbe Logik wie beim ersten Motiv, als eigener Schritt. */
+    bogenFuellen(motivId: string) {
+      schritt((z) => z);
+      return fuellen(motivId);
+    },
+    /** „Motiv einzeln exportieren“: eine Kopie als PNG. */
+    motivPng: (motivId: string) => api.exportMotiv(zustand.motive.find((m) => m.id === motivId)!),
     duplizieren: (motivId: string) =>
       motiveAendern((ms) => ms.flatMap((m) => (m.id === motivId ? [m, { ...structuredClone(m), id: uuid() }] : [m]))),
     loeschen: (motivId: string) => motiveAendern((ms) => ms.filter((m) => m.id !== motivId)),

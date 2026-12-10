@@ -1,5 +1,5 @@
 # 09 Frontend: Zuschnitt-Editor
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 08
 
@@ -10,3 +10,8 @@ Overlay (am Handy über den ganzen Bildschirm) mit Konva.js, öffnet sich beim T
 - Hintergrund wählen (original, Farbe mit Vorgaben weiß/hellgrau und Picker, unscharf mit Regler) mit Vorher/Nachher-Vergleich, solange die Freistellung fertig ist. Sonst ein Hinweis auf den laufenden Vorgang.
 - Knopf „Automatisch ausrichten“ (`/api/ausrichtung`), Abbrechen und Übernehmen, Rückgängig im Editor
 - Die Umrechnung zwischen Vorschau und Original-Koordinaten als reine Funktionen mit vitest-Tests
+
+## Answer
+Editor als Overlay in `frontend/src/lib/Editor.svelte` (Konva für Foto und Abdunklung, Pointer-Gesten, Mausrad, Pfeiltasten, Regler ±15° und 90°-Knöpfe, Pass-DE-Hilfslinien, dpi-Anzeige, Hintergrund mit Vorher/Nachher, Automatisch ausrichten, Rückgängig).
+Die Umrechnung steht als reine Funktionen in `frontend/src/lib/ausschnitt.ts` mit vitest-Tests gegen die Abbildung aus `backend/app/export.py`.
+`staerke` bei „unscharf“ ist jetzt überall im Frontend mm auf dem Motiv (Standard 1).
