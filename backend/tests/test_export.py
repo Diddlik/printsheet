@@ -321,3 +321,13 @@ def test_aufraeumen_loescht_exporte_nach_24_stunden(client, tmp_path):
     fotos.aufraeumen(tmp_path)
 
     assert not (tmp_path / "exporte" / SITZUNG).exists()
+
+
+def test_anpassung_wirkt_im_export(client):
+    foto_id = hochladen(client, flaeche((200, 80, 40)))
+    m = motiv(foto_id)
+    m["anpassung"] = {"saettigung": -1}
+
+    r, g, b, _ = motiv_png(client, m).getpixel((50, 50))
+
+    assert r == g == b

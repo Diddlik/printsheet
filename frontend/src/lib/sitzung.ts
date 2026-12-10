@@ -260,7 +260,7 @@ export function createSitzung(api: Api, speicher: Storage) {
       await motiveAendern((ms) => ms.map((x) => (x.id === motivId ? { ...x, vorlage, ausschnitt } : x)));
     },
     /** Für den Editor (Ticket 09): Ausschnitt und Hintergrund übernehmen. */
-    motivAendern(motivId: string, aenderung: Partial<Pick<Motiv, 'ausschnitt' | 'hintergrund'>>) {
+    motivAendern(motivId: string, aenderung: Partial<Pick<Motiv, 'ausschnitt' | 'hintergrund' | 'anpassung'>>) {
       schritt((z) => ({ ...z, motive: z.motive.map((m) => (m.id === motivId ? { ...m, ...aenderung } : m)) }));
     },
     /** „Bogen füllen“: dieselbe Logik wie beim ersten Motiv, als eigener Schritt. */

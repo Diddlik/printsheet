@@ -2,12 +2,13 @@
 
 <script lang="ts">
   // Ein Motiv in mm-Koordinaten (0,0 bis Vorlagenbreite/-höhe): Vorschau des Fotos mit Ausschnitt,
-  // beschnitten auf die Form, und Hintergrund. Wird im Bogen, in der Seitenleiste und im Editor genutzt.
+  // beschnitten auf die Form, mit Hintergrund und Anpassung. Wird im Bogen, in der Seitenleiste und im Editor genutzt.
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
   import { svgTransform } from './ausschnitt';
   import { FARBVORGABEN, kantePx, unschaerfePx } from './hintergrund';
   import { formPfad } from './form';
+  import { farbmatrixSvg, neutral, schaerfe, tonkurve, voll } from './anpassung';
 
   let { motiv, foto, sitzung, uid, kontur = '#d6d2c8' }: {
     motiv: Motiv; foto: Foto | undefined; sitzung: Sitzung; uid: string; kontur?: string;
@@ -19,6 +20,11 @@
   const freigestellt = $derived(foto?.freistellung === 'fertig' && h.art !== 'original');
   const konturPfad = $derived(formPfad(v));
   const bildTransform = $derived(svgTransform(a, { x: v.breite_mm / 2, y: v.hoehe_mm / 2 }));
+  // Anpassung als SVG-Filter auf dem Foto (Koordinaten in Foto-Pixeln), wie im Export vor dem Hintergrund.
+  const p = $derived(voll(motiv.anpassung));
+  const angepasst = $derived(!neutral(p));
+  const kurve = $derived(tonkurve(p).map((x) => +x.toFixed(4)).join(' '));
+  const scharf = $derived(schaerfe(p, a.skala));
 </script>
 
 <defs>
@@ -39,7 +45,21 @@
   {/if}
   {#if foto}
     {#await sitzung.bild(foto.id, 'vorschau') then url}
-      <g transform={bildTransform}>
+      {#if angepasst}
+        <filter id="anpassung-{uid}" color-interpolation-filters="sRGB">
+          <feComponentTransfer>
+            <feFuncR type="table" tableValues={kurve} />
+            <feFuncG type="table" tableValues={kurve} />
+            <feFuncB type="table" tableValues={kurve} />
+          </feComponentTransfer>
+          <feColorMatrix type="matrix" values={farbmatrixSvg(p)} result="farbe" />
+          {#if scharf.staerke > 0}
+            <feGaussianBlur in="farbe" stdDeviation={scharf.radius} result="weich" />
+            <feComposite in="farbe" in2="weich" operator="arithmetic" k1="0" k2={1 + scharf.staerke} k3={-scharf.staerke} k4="0" />
+          {/if}
+        </filter>
+      {/if}
+      <g transform={bildTransform} filter={angepasst ? `url(#anpassung-${uid})` : undefined}>
         {#if freigestellt}
           {#if h.art === 'unscharf'}
             <filter id="unscharf-{uid}" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation={unschaerfePx(h, a)} /></filter>

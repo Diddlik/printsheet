@@ -48,7 +48,7 @@ Siehe [GLOSSARY.md](GLOSSARY.md).
 ## Soll (nach dem MVP)
 
 - Eigenes Bild als Hintergrund
-- Bild anpassen: Helligkeit, Kontrast, Sättigung, Weißabgleich
+- ~~Bild anpassen~~: umgesetzt als Anpassung im Editor (Helligkeit, Kontrast, Schatten, Lichter, Sättigung, Wärme, Schärfe, Auto, Schwarzweiß). Wirkt pro Motiv, das Foto bleibt unverändert.
 - Prüfung auf biometrische Regeln (Kopfhöhe 32–36 mm, Gesicht gerade, Augen offen) als Ampel. Nur als Hinweis, keine Garantie.
 - Mehrere Bögen pro Sitzung (mehrseitiges PDF)
 - Vorschau mit Lineal und Maßen in mm

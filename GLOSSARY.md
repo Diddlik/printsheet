@@ -21,7 +21,7 @@ Der Teil eines Fotos, der in einer Vorlage sichtbar ist, festgelegt durch Mittel
 _Avoid_: Crop, Zuschnitt
 
 **Motiv**:
-Ein Foto in einer Vorlage mit einem bestimmten Ausschnitt und Hintergrund, das in einer bestimmten Anzahl gleicher Kopien auf einem Bogen liegt.
+Ein Foto in einer Vorlage mit einem bestimmten Ausschnitt, Hintergrund und einer Anpassung, das in einer bestimmten Anzahl gleicher Kopien auf einem Bogen liegt.
 _Avoid_: Bild, Kachel
 
 **Kopie**:
@@ -47,3 +47,7 @@ _Avoid_: Maske, Segmentierung
 **Hintergrund**:
 Der Ersatz hinter der freigestellten Person in einem Motiv: original, Farbe, transparent oder unscharf.
 _Avoid_: Background
+
+**Anpassung**:
+Die Bildkorrektur eines Motivs: Helligkeit, Kontrast, Schatten, Lichter, Sättigung, Wärme und Schärfe. Das Foto selbst bleibt unverändert.
+_Avoid_: Filter, Bearbeitung, Korrektur

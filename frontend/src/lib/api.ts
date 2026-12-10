@@ -39,12 +39,25 @@ export interface Hintergrund {
   kante_mm?: number;
 }
 
+/** Bildkorrektur, je -1..1 (schaerfe 0..1), 0 = unverändert. Formeln in anpassung.ts. */
+export interface Anpassung {
+  helligkeit: number;
+  kontrast: number;
+  schatten: number;
+  lichter: number;
+  saettigung: number;
+  waerme: number;
+  schaerfe: number;
+}
+
 export interface Motiv {
   id: string;
   foto_id: string;
   vorlage: Vorlage;
   ausschnitt: Ausschnitt;
   hintergrund: Hintergrund;
+  /** Fehlt bei Motiven aus älteren Sitzungen: dann unverändert. */
+  anpassung?: Anpassung;
   anzahl: number;
 }
 

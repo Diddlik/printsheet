@@ -18,6 +18,7 @@ from PIL import Image, ImageChops, ImageDraw
 from pydantic import BaseModel, Field
 
 from app.domain import MM_PRO_ZOLL, Ausschnitt, Bogen, Kopie, Motiv, Vorlage
+from app import anpassung
 from app.freistellung import hintergrund_anwenden
 
 MAX_DPI = 1200
@@ -116,6 +117,7 @@ def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
     nativ = (_px(v.breite_mm, a.dpi), _px(v.hoehe_mm, a.dpi))
     with Image.open(ordner / "arbeitskopie.png") as foto:
         rgb = _ausschnitt(foto.convert("RGB"), a, nativ, "white")
+    rgb = anpassung.anwenden(rgb, motiv.anpassung, a.skala)
     freistellung = None
     if motiv.hintergrund.art != "original":
         if not (ordner / "freistellung.png").is_file():

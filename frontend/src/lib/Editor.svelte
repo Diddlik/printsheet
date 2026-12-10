@@ -1,14 +1,15 @@
 <script lang="ts">
   // Zuschnitt-Editor (Ticket 09): Die Form der Vorlage steht fest in der Mitte, das Foto bewegt sich darunter.
   // Konva zeichnet Foto und Abdunklung, die Gesten rechnen über die reinen Funktionen in ausschnitt.ts.
-  // Innerhalb der Form zeigt MotivVorschau den gewählten Hintergrund genau wie im Bogen.
+  // Innerhalb der Form zeigt MotivVorschau Hintergrund und Anpassung genau wie im Bogen.
   import Konva from 'konva';
   import { onMount, untrack } from 'svelte';
-  import type { Api, Ausschnitt, Hintergrund, Motiv } from './api';
+  import type { Anpassung, Api, Ausschnitt, Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
   import { formPfad } from './form';
   import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, zoomen, type Punkt } from './ausschnitt';
   import { EIGENE_FARBE, FARBVORGABEN, KANTE_MM, STAERKE_MM } from './hintergrund';
+  import { auto, histogrammVon, neutral, NEUTRAL, voll } from './anpassung';
   import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
 
@@ -28,7 +29,8 @@
 
   let a = $state<Ausschnitt>(structuredClone(motiv.ausschnitt));
   let h = $state<Hintergrund>(structuredClone(motiv.hintergrund));
-  let verlauf = $state<{ a: Ausschnitt; h: Hintergrund }[]>([]);
+  let p = $state<Anpassung>(voll(motiv.anpassung));
+  let verlauf = $state<{ a: Ausschnitt; h: Hintergrund; p: Anpassung }[]>([]);
   let zuletzt = 0;
   let vorher = $state(false);
   let hilfslinien = $state(true);
@@ -37,12 +39,12 @@
   /** Rückgängig-Punkt. `gedrosselt` fasst fortlaufende Eingaben (Regler, Mausrad) zu einem Schritt zusammen. */
   function merken(gedrosselt = false) {
     const jetzt = Date.now();
-    if (!gedrosselt || jetzt - zuletzt > 600) verlauf.push({ a: $state.snapshot(a), h: $state.snapshot(h) });
+    if (!gedrosselt || jetzt - zuletzt > 600) verlauf.push({ a: $state.snapshot(a), h: $state.snapshot(h), p: $state.snapshot(p) });
     zuletzt = jetzt;
   }
   function zurueck() {
     const s = verlauf.pop();
-    if (s) ({ a, h } = s);
+    if (s) ({ a, h, p } = s);
   }
 
   // Bühne: Größe, Bildschirm-Pixel pro mm (k) und Mitte der Form.
@@ -58,10 +60,16 @@
   const fein = $derived(+(a.winkel - winkelBasis).toFixed(1));
   const aufloesung = $derived(Math.round(dpi(a)));
   const hilfe = $derived(v.regel === 'pass_de' ? passHilfslinien(v) : null);
-  const zeigeHintergrund = $derived(fertig && h.art !== 'original' && !vorher);
-  const geaendert = $derived(JSON.stringify(a) !== JSON.stringify(motiv.ausschnitt) || JSON.stringify(h) !== JSON.stringify(motiv.hintergrund));
+  const hintergrundAktiv = $derived(fertig && h.art !== 'original');
+  const vergleichbar = $derived(hintergrundAktiv || !neutral(p));
+  const zeigeVorschau = $derived(vergleichbar && !vorher);
+  const geaendert = $derived(
+    JSON.stringify(a) !== JSON.stringify(motiv.ausschnitt) || JSON.stringify(h) !== JSON.stringify(motiv.hintergrund)
+      || JSON.stringify(p) !== JSON.stringify(voll(motiv.anpassung)),
+  );
 
   let stage: Konva.Stage, schicht: Konva.Layer, bild: Konva.Image;
+  let vorschauBild = $state<HTMLImageElement | null>(null);
 
 
   onMount(() => {
@@ -88,7 +96,7 @@
     if (foto) {
       sitzung.bild(foto.id, 'vorschau').then((url) => {
         const img = new Image();
-        img.onload = () => { bild.image(img); schicht.batchDraw(); };
+        img.onload = () => { bild.image(img); schicht.batchDraw(); vorschauBild = img; };
         img.src = url;
       });
     }
@@ -173,9 +181,30 @@
     }
   }
 
+  const REGLER: { feld: keyof Anpassung; text: string; min: number }[] = [
+    { feld: 'helligkeit', text: 'Helligkeit', min: -100 },
+    { feld: 'kontrast', text: 'Kontrast', min: -100 },
+    { feld: 'schatten', text: 'Schatten', min: -100 },
+    { feld: 'lichter', text: 'Lichter', min: -100 },
+    { feld: 'saettigung', text: 'Sättigung', min: -100 },
+    { feld: 'waerme', text: 'Wärme', min: -100 },
+    { feld: 'schaerfe', text: 'Schärfe', min: 0 },
+  ];
+  function anpassen(neu: Partial<Anpassung>, gedrosselt = true) {
+    merken(gedrosselt);
+    p = { ...p, ...neu };
+  }
+  function autoAnpassen() {
+    if (vorschauBild) anpassen(auto(histogrammVon(vorschauBild), p), false);
+  }
+
   const schliessen = () => sitzung.editorMotiv.set(null);
   function uebernehmen() {
-    if (geaendert) sitzung.motivAendern(motivId, { ausschnitt: $state.snapshot(a), hintergrund: $state.snapshot(h) });
+    if (geaendert) {
+      sitzung.motivAendern(motivId, {
+        ausschnitt: $state.snapshot(a), hintergrund: $state.snapshot(h), anpassung: neutral(p) ? undefined : $state.snapshot(p),
+      });
+    }
     schliessen();
   }
 
@@ -232,8 +261,9 @@
       {#if foto && breite > 0}
         <svg class="ueber-form" style="left: {form.x}px; top: {form.y}px; width: {form.w}px; height: {form.h}px"
           viewBox="0 0 {v.breite_mm} {v.hoehe_mm}" aria-hidden="true">
-          {#if zeigeHintergrund}
-            <MotivVorschau motiv={{ ...motiv, ausschnitt: a, hintergrund: h } satisfies Motiv} {foto} {sitzung} uid="editor" kontur="transparent" />
+          {#if zeigeVorschau}
+            <MotivVorschau motiv={{ ...motiv, ausschnitt: a, hintergrund: hintergrundAktiv ? h : { art: 'original' }, anpassung: p } satisfies Motiv}
+              {foto} {sitzung} uid="editor" kontur="transparent" />
           {/if}
           {#if hilfe && hilfslinien}
             <g class="hilfe">
@@ -244,6 +274,11 @@
             </g>
           {/if}
         </svg>
+      {/if}
+      {#if vergleichbar}
+        <button class="vergleich" aria-pressed={vorher} onpointerdown={(e) => e.stopPropagation()} onclick={() => (vorher = !vorher)}>
+          Vorher
+        </button>
       {/if}
       <p class="dpi" class:warn={aufloesung < MIN_DPI} id="dpi-anzeige" aria-live="polite">
         {aufloesung} dpi{#if aufloesung < MIN_DPI}<span> · unter {MIN_DPI} dpi, im Druck unscharf. Weniger zoomen.</span>{/if}
@@ -288,15 +323,26 @@
         {/if}
       </section>
 
-      <section aria-labelledby="hg-titel">
-        <div class="zeile zwischen">
-          <h3 id="hg-titel">Hintergrund</h3>
-          {#if fertig && h.art !== 'original'}
-            <button class="leise klein-knopf" aria-pressed={vorher} onclick={() => (vorher = !vorher)}>
-              {vorher ? 'Nachher zeigen' : 'Vorher zeigen'}
-            </button>
-          {/if}
+      <section aria-labelledby="bild-titel">
+        <h3 id="bild-titel">Bild</h3>
+        <div class="zeile schnell">
+          <button class="klein-knopf" onclick={autoAnpassen} disabled={!vorschauBild}><Symbol name="ausrichten" />Auto</button>
+          <button class="klein-knopf" aria-pressed={p.saettigung === -1} onclick={() => anpassen({ saettigung: p.saettigung === -1 ? 0 : -1 }, false)}>Schwarzweiß</button>
+          <button class="leise klein-knopf" disabled={neutral(p)} onclick={() => anpassen(NEUTRAL, false)}>Zurücksetzen</button>
         </div>
+        {#each REGLER as r (r.feld)}
+          <label class="regler">
+            <span class="zeile zwischen klein"><span>{r.text}</span><output>{Math.round(p[r.feld] * 100)}</output></span>
+            <input type="range" min={r.min} max="100" step="1" value={Math.round(p[r.feld] * 100)}
+              aria-valuetext="{r.text} {Math.round(p[r.feld] * 100)}"
+              oninput={(e) => anpassen({ [r.feld]: +e.currentTarget.value / 100 })}
+              ondblclick={() => anpassen({ [r.feld]: 0 }, false)} />
+          </label>
+        {/each}
+      </section>
+
+      <section aria-labelledby="hg-titel">
+        <h3 id="hg-titel">Hintergrund</h3>
         <fieldset disabled={!fertig} aria-describedby={fertig ? undefined : 'hg-status'}>
           <legend class="unsichtbar">Hintergrund wählen</legend>
           <div class="wahl">
@@ -411,6 +457,22 @@
     pointer-events: none;
   }
   .dpi.warn { background: var(--warn); }
+  .vergleich {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(20 19 17 / 70%);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  .vergleich[aria-pressed='true'] { background: #fff; color: #1e1c19; }
+  .schnell { flex-wrap: wrap; }
+  .regler output { font-variant-numeric: tabular-nums; color: var(--text); }
   .dpi span { font-weight: 400; }
 
   .panel {

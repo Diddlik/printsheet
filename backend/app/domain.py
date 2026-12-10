@@ -56,12 +56,25 @@ class Hintergrund(BaseModel):
     """Weicher Rand der Freistellung in mm auf dem Motiv (Kanten nachbessern), wie `staerke` umgerechnet."""
 
 
+class Anpassung(BaseModel):
+    """Bildkorrektur eines Motivs, je -1..1 (Schärfe 0..1), 0 = unverändert. Formeln in app/anpassung.py."""
+
+    helligkeit: float = Field(default=0, ge=-1, le=1)
+    kontrast: float = Field(default=0, ge=-1, le=1)
+    schatten: float = Field(default=0, ge=-1, le=1)
+    lichter: float = Field(default=0, ge=-1, le=1)
+    saettigung: float = Field(default=0, ge=-1, le=1)
+    waerme: float = Field(default=0, ge=-1, le=1)
+    schaerfe: float = Field(default=0, ge=0, le=1)
+
+
 class Motiv(BaseModel):
     id: str
     foto_id: str
     vorlage: Vorlage
     ausschnitt: Ausschnitt
     hintergrund: Hintergrund = Hintergrund()
+    anpassung: Anpassung = Anpassung()
     anzahl: int = 1
 
 
