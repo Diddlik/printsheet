@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import fotos
+from app import fotos, listen
 
 STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -33,6 +33,7 @@ def create_app() -> FastAPI:
     def health():
         return {"ok": True, "gpu": gpu}
 
+    app.include_router(listen.router)
     fotos.einbinden(app)
 
     dist = Path(os.environ.get("FRONTEND_DIST", STANDARD_DIST))
