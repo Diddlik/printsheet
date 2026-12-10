@@ -8,6 +8,7 @@ Ablage unter `DATA_DIR/fotos/<sitzung>/<foto_id>/`:
 - `foto.json`          Felder von `Foto` laut Spec
 """
 
+import io
 import json
 import os
 import uuid
@@ -17,8 +18,12 @@ from pathlib import Path
 from fastapi import APIRouter, FastAPI, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
+
+register_heif_opener()
 
 VORSCHAU_KANTE = 1600
+ENDUNGEN = {"JPEG": "jpg", "PNG": "png", "HEIF": "heic"}
 
 
 @dataclass
@@ -63,13 +68,14 @@ def einbinden(app: FastAPI) -> None:
 
     @router.post("")
     def hochladen(datei: UploadFile, x_sitzung: str = Header()):
+        daten = datei.file.read()
+        with Image.open(io.BytesIO(daten)) as bild:
+            endung = ENDUNGEN[bild.format]
+            gedreht = ImageOps.exif_transpose(bild)
         foto_id = str(uuid.uuid4())
         ordner = fotos_dir / x_sitzung / foto_id
         ordner.mkdir(parents=True)
-        original = ordner / "original.jpg"
-        original.write_bytes(datei.file.read())
-        with Image.open(original) as bild:
-            gedreht = ImageOps.exif_transpose(bild)
+        (ordner / f"original.{endung}").write_bytes(daten)
         gedreht.save(ordner / "arbeitskopie.png")
         vorschau = gedreht.copy()
         vorschau.thumbnail((VORSCHAU_KANTE, VORSCHAU_KANTE))
@@ -81,5 +87,9 @@ def einbinden(app: FastAPI) -> None:
     @router.get("/{foto_id}")
     def lesen(foto_id: str, x_sitzung: str = Header()):
         return Foto.laden(foto_ordner(x_sitzung, foto_id)).daten()
+
+    @router.get("/{foto_id}/vorschau")
+    def vorschau(foto_id: str, x_sitzung: str = Header()):
+        return FileResponse(foto_ordner(x_sitzung, foto_id) / "vorschau.jpg", media_type="image/jpeg")
 
     app.include_router(router)
