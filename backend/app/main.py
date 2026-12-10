@@ -2,6 +2,9 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def gpu_provider() -> str:
@@ -27,6 +30,10 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "gpu": gpu}
+
+    dist = Path(os.environ.get("FRONTEND_DIST", STANDARD_DIST))
+    if dist.is_dir():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
 
     return app
 
