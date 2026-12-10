@@ -1,0 +1,10 @@
+services:
+  printsheet:
+    image: ghcr.io/diddlik/printsheet:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    devices:
+      - /dev/dri:/dev/dri
+    restart: unless-stopped

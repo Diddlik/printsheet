@@ -1,5 +1,5 @@
 # 06 Gesichtserkennung und Ausrichtungsregeln
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02, 03
 
@@ -10,3 +10,9 @@ Blocked by: 02, 03
   - `mittig`: Gesichtsmitte im Zentrum, Gesichtsbreite ca. 32 % der Vorlagenbreite (Platz für Haare bzw. Mütze)
   - Danach wird der Ausschnitt in das Foto eingepasst: kein leerer Rand, notfalls `skala` verkleinern bzw. die Mitte verschieben
   - Ohne Gesicht: zentriert und so groß wie möglich
+
+## Answer
+
+`backend/app/ausrichtung.py`: YuNet (`opencv-python-headless==4.14.*`, Modell per Dockerfile nach `/models`, Pfad `GESICHT_MODELL`) schreibt das größte Gesicht per Hook `nach_upload` über `foto.aktualisieren(gesicht=...)`.
+Regeln `pass_de`, `bewerbung`, `mittig` und `einpassen` sind reine Funktionen; `POST /api/ausrichtung` nutzt sie, ohne Gesicht zentriert und maximal groß.
+Integrationstest mit echtem Foto läuft nur, wenn Testfoto und Modell vorhanden sind.

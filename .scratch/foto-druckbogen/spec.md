@@ -13,7 +13,7 @@ Dockerfile          mehrstufig: Node baut das Frontend, Python-Runtime mit OpenV
 docker-compose.yml  Port 8080, Volume ./data:/data, devices /dev/dri
 ```
 
-`DATA_DIR` (Standard `/data`, in Tests ein tmp-Ordner) enthält `fotos/<sitzung>/<foto_id>/…` und `vorlagen.json`, `boegen.json`.
+`DATA_DIR` (Standard `/data`, in Tests ein tmp-Ordner) enthält `fotos/<sitzung>/<foto_id>/…`, `exporte/<sitzung>/…` (jeder Export als Datei, gelöscht nach 24 h wie die Fotos) und `vorlagen.json`, `boegen.json`.
 
 ## Konventionen
 
@@ -22,7 +22,7 @@ docker-compose.yml  Port 8080, Volume ./data:/data, devices /dev/dri
 - **Vorlage** = `{id, name, form: "rechteck"|"kreis"|"oval", breite_mm, hoehe_mm, eckenradius_mm, regel: "pass_de"|"bewerbung"|"mittig", eingebaut: bool}`
 - **Bogen** = `{id, name, breite_mm, hoehe_mm, eingebaut: bool}` (Ausrichtung = Vertauschen von Breite und Höhe im Client)
 - **Motiv** (im Client, zum Rendern gesendet) = `{id, foto_id, vorlage: Vorlage, ausschnitt, hintergrund, anzahl}`
-- **Hintergrund** = `{art: "original"|"farbe"|"transparent"|"unscharf", farbe?: "#rrggbb", staerke?: number}`
+- **Hintergrund** = `{art: "original"|"farbe"|"transparent"|"unscharf", farbe?: "#rrggbb", staerke?: number, kante_mm?: number}`. `staerke` (nur „unscharf“) ist der Radius der Unschärfe in **mm auf dem Motiv** (Standard 1), damit Vorschau und Export bei jeder Auflösung gleich aussehen. Pixel = `staerke * skala`. `kante_mm` (alle Arten außer „original“) ist der weiche Rand der Freistellung („Kanten nachbessern“, REQUIREMENTS Muss 10) in mm auf dem Motiv (Standard 0,3), umgerechnet wie `staerke`: Die Freistellung wird mit diesem Radius weichgezeichnet, bevor der Hintergrund eingesetzt wird. Die Vorschau im Browser zeigt das angenähert (SVG-Weichzeichner auf der Freistellung).
 - Die Sitzung schickt bei jedem Request den Header `X-Sitzung: <uuid>` (erzeugt im Client und in IndexedDB/localStorage gespeichert).
 
 ## API
@@ -37,7 +37,7 @@ docker-compose.yml  Port 8080, Volume ./data:/data, devices /dev/dri
 | POST | `/api/fotos` | multipart `datei` (JPG/PNG/HEIC) → `Foto` |
 | GET | `/api/fotos/{id}` | `Foto` (aktueller Stand der Freistellung) |
 | GET | `/api/fotos/{id}/vorschau` | JPEG, lange Kante ≤ 1600 px, EXIF-gedreht |
-| GET | `/api/fotos/{id}/freistellung` | PNG-Maske in Vorschaugröße (404 solange nicht fertig) |
+| GET | `/api/fotos/{id}/freistellung` | Freistellung als PNG (Graustufen) in Vorschaugröße (404 solange nicht fertig) |
 | POST | `/api/ausrichtung` | `{foto_id, vorlage}` → `Ausschnitt` (nach der Ausrichtungsregel, Fallback mittig) |
 | POST | `/api/layout` | `{bogen, motive:[{id, vorlage, anzahl}], rand_mm, abstand_mm}` → `{kopien:[{motiv_id, x_mm, y_mm}], ueberlauf:[{motiv_id, anzahl}]}` |
 | POST | `/api/export` | `{format:"jpg"\|"pdf", bogen, motive, kopien, schnittlinie:{an, farbe, staerke_mm}, schnittmarken:{an}}` → Datei. Header `X-Dpi`, `X-Warnungen` (JSON) |
