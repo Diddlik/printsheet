@@ -58,7 +58,14 @@ class Foto:
         """Schreibt foto.json atomar. Hooks ändern z. B. `gesicht`/`freistellung` und rufen das hier auf."""
         tmp = self.ordner / "foto.json.tmp"
         tmp.write_text(json.dumps(self.daten()), encoding="utf-8")
-        os.replace(tmp, self.ordner / "foto.json")
+        for versuch in range(50):  # unter Windows scheitert replace, solange ein Leser foto.json offen hat
+            try:
+                os.replace(tmp, self.ordner / "foto.json")
+                return
+            except PermissionError:
+                if versuch == 49:
+                    raise
+                time.sleep(0.01)
 
     def aktualisieren(self, **felder) -> None:
         """Setzt nur die genannten Felder und speichert. Threadsicher: Hooks und Worker
