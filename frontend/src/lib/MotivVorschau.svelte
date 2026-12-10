@@ -6,6 +6,7 @@
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
   import { svgTransform, unschaerfePx } from './ausschnitt';
+  import { formPfad } from './form';
 
   let { motiv, foto, sitzung, uid, kontur = '#d6d2c8' }: {
     motiv: Motiv; foto: Foto | undefined; sitzung: Sitzung; uid: string; kontur?: string;
@@ -15,17 +16,12 @@
   const a = $derived(motiv.ausschnitt);
   const h = $derived(motiv.hintergrund);
   const freigestellt = $derived(foto?.freistellung === 'fertig' && h.art !== 'original');
+  const konturPfad = $derived(formPfad(v));
   const bildTransform = $derived(svgTransform(a, { x: v.breite_mm / 2, y: v.hoehe_mm / 2 }));
 </script>
 
 <defs>
-  <clipPath id="form-{uid}">
-    {#if v.form === 'rechteck'}
-      <rect width={v.breite_mm} height={v.hoehe_mm} rx={v.eckenradius_mm} />
-    {:else}
-      <ellipse cx={v.breite_mm / 2} cy={v.hoehe_mm / 2} rx={v.breite_mm / 2} ry={v.hoehe_mm / 2} />
-    {/if}
-  </clipPath>
+  <clipPath id="form-{uid}"><path d={konturPfad} /></clipPath>
   {#if h.art === 'transparent'}
     <pattern id="karo-{uid}" width="4" height="4" patternUnits="userSpaceOnUse">
       <rect width="4" height="4" fill="#fff" /><rect width="2" height="2" fill="#e5e5e5" /><rect x="2" y="2" width="2" height="2" fill="#e5e5e5" />
@@ -63,8 +59,4 @@
     {/await}
   {/if}
 </g>
-{#if v.form === 'rechteck'}
-  <rect width={v.breite_mm} height={v.hoehe_mm} rx={v.eckenradius_mm} fill="none" stroke={kontur} stroke-width="0.25" />
-{:else}
-  <ellipse cx={v.breite_mm / 2} cy={v.hoehe_mm / 2} rx={v.breite_mm / 2} ry={v.hoehe_mm / 2} fill="none" stroke={kontur} stroke-width="0.25" />
-{/if}
+<path d={konturPfad} fill="none" stroke={kontur} stroke-width="0.25" />

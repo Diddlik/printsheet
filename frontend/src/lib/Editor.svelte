@@ -6,6 +6,7 @@
   import { onMount, untrack } from 'svelte';
   import type { Api, Ausschnitt, Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
+  import { formPfad } from './form';
   import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, STAERKE_MM, zoomen, type Punkt } from './ausschnitt';
   import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
@@ -62,15 +63,6 @@
 
   let stage: Konva.Stage, schicht: Konva.Layer, bild: Konva.Image;
 
-  /** Pfad der Form in Bühnen-Pixeln. */
-  function formPfad(c: CanvasRenderingContext2D) {
-    const f = form;
-    if (v.form === 'rechteck') c.roundRect(f.x, f.y, f.w, f.h, v.eckenradius_mm * k);
-    else {
-      c.moveTo(f.x + f.w, f.y + f.h / 2);
-      c.ellipse(f.x + f.w / 2, f.y + f.h / 2, f.w / 2, f.h / 2, 0, 0, Math.PI * 2);
-    }
-  }
 
   onMount(() => {
     const vorherFokus = document.activeElement as HTMLElement | null;
@@ -80,16 +72,15 @@
     const abdunkeln = new Konva.Shape({
       sceneFunc(kontext) {
         const c = kontext._context;
-        c.beginPath();
-        c.rect(0, 0, stage.width(), stage.height());
-        formPfad(c);
+        const kontur = new Path2D(formPfad(v, k, form.x, form.y)); // Form in Bühnen-Pixeln
+        const flaeche = new Path2D();
+        flaeche.rect(0, 0, stage.width(), stage.height());
+        flaeche.addPath(kontur);
         c.fillStyle = 'rgb(20 19 17 / 62%)';
-        c.fill('evenodd');
-        c.beginPath();
-        formPfad(c);
+        c.fill(flaeche, 'evenodd');
         c.strokeStyle = 'rgb(255 255 255 / 90%)';
         c.lineWidth = 1.5;
-        c.stroke();
+        c.stroke(kontur);
       },
     });
     schicht.add(bild, abdunkeln);
