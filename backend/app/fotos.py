@@ -23,6 +23,7 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 
 VORSCHAU_KANTE = 1600
+MAX_BYTES = 60 * 1024 * 1024
 ENDUNGEN = {"JPEG": "jpg", "PNG": "png", "HEIF": "heic"}
 
 
@@ -81,10 +82,16 @@ def einbinden(app: FastAPI) -> None:
     def hochladen(datei: UploadFile, x_sitzung: str = Header()):
         foto_id = str(uuid.uuid4())
         ordner = pfad(x_sitzung, foto_id)
-        daten = datei.file.read()
-        with Image.open(io.BytesIO(daten)) as bild:
-            endung = ENDUNGEN[bild.format]
-            gedreht = ImageOps.exif_transpose(bild)
+        daten = datei.file.read(MAX_BYTES + 1)
+        if len(daten) > MAX_BYTES:
+            raise HTTPException(413, "Datei größer als 60 MB")
+        try:
+            with Image.open(io.BytesIO(daten), formats=list(ENDUNGEN)) as bild:
+                bild.load()
+                endung = ENDUNGEN[bild.format]
+                gedreht = ImageOps.exif_transpose(bild)
+        except Exception:
+            raise HTTPException(415, "Nur JPG, PNG oder HEIC")
         ordner.mkdir(parents=True)
         (ordner / f"original.{endung}").write_bytes(daten)
         gedreht.save(ordner / "arbeitskopie.png")

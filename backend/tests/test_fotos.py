@@ -84,6 +84,19 @@ def test_ungueltige_foto_id_wird_abgewiesen(client):
     assert client.get("/api/fotos/keine-uuid", headers={"X-Sitzung": SITZUNG}).status_code == 400
 
 
+@pytest.mark.parametrize("daten", [b"kein bild", bild(format="GIF")], ids=["text", "gif"])
+def test_kein_erlaubtes_bild_gibt_415(client, tmp_path, daten):
+    assert hochladen(client, daten).status_code == 415
+    assert not (tmp_path / "fotos" / SITZUNG).exists()
+
+
+def test_datei_ueber_60_mb_wird_abgewiesen(client, tmp_path):
+    zu_gross = bild() + b"\0" * (60 * 1024 * 1024)
+
+    assert hochladen(client, zu_gross).status_code == 413
+    assert not (tmp_path / "fotos" / SITZUNG).exists()
+
+
 @pytest.mark.parametrize("format,name", [("PNG", "foto.png"), ("HEIF", "IMG_0001.HEIC")])
 def test_upload_png_und_heic(client, format, name):
     antwort = hochladen(client, bild(format=format, groesse=(300, 100)), name=name)
