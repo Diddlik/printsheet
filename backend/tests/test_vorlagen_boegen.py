@@ -84,3 +84,33 @@ def test_mitgelieferte_vorlage_ist_geschuetzt(client):
 def test_unbekannte_vorlage_gibt_404(client):
     assert client.put("/api/vorlagen/gibtsnicht", json=EIGENE).status_code == 404
     assert client.delete("/api/vorlagen/gibtsnicht").status_code == 404
+
+
+def test_mitgelieferte_boegen(client):
+    boegen = client.get("/api/boegen").json()
+
+    assert {(b["name"], b["breite_mm"], b["hoehe_mm"]) for b in boegen} == {
+        ("10×15", 100, 150),
+        ("13×18", 130, 180),
+        ("A5", 148, 210),
+        ("A4", 210, 297),
+    }
+    assert all(b["eingebaut"] for b in boegen)
+
+
+def test_eigener_bogen_crud_und_schutz(client, tmp_path):
+    bogen = {"name": "Quer", "breite_mm": 200, "hoehe_mm": 100}
+    neu = client.post("/api/boegen", json=bogen)
+    assert neu.status_code == 201
+    id_ = neu.json()["id"]
+    assert (tmp_path / "boegen.json").exists()
+
+    assert client.put(f"/api/boegen/{id_}", json={**bogen, "name": "Neu"}).json()["name"] == "Neu"
+    assert client.post("/api/boegen", json={**bogen, "breite_mm": 0}).status_code == 422
+
+    eingebaut_id = client.get("/api/boegen").json()[0]["id"]
+    assert client.put(f"/api/boegen/{eingebaut_id}", json=bogen).status_code == 409
+    assert client.delete(f"/api/boegen/{eingebaut_id}").status_code == 409
+
+    assert client.delete(f"/api/boegen/{id_}").status_code == 204
+    assert len(client.get("/api/boegen").json()) == 4

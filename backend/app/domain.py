@@ -44,3 +44,10 @@ VORLAGEN = [
     Vorlage(id="kreis_70", name="Kreis Ø70", form="kreis", breite_mm=70, hoehe_mm=70, regel="mittig", eingebaut=True),
     Vorlage(id="quadrat_50", name="Quadrat 50×50", form="rechteck", breite_mm=50, hoehe_mm=50, regel="mittig", eingebaut=True),
 ]
+
+BOEGEN = [
+    Bogen(id="10x15", name="10×15", breite_mm=100, hoehe_mm=150, eingebaut=True),
+    Bogen(id="13x18", name="13×18", breite_mm=130, hoehe_mm=180, eingebaut=True),
+    Bogen(id="a5", name="A5", breite_mm=148, hoehe_mm=210, eingebaut=True),
+    Bogen(id="a4", name="A4", breite_mm=210, hoehe_mm=297, eingebaut=True),
+]
