@@ -28,6 +28,7 @@ from pillow_heif import register_heif_opener
 
 register_heif_opener()
 log = logging.getLogger(__name__)
+_speicher_lock = threading.Lock()
 
 VORSCHAU_KANTE = 1600
 MAX_BYTES = 60 * 1024 * 1024
@@ -59,6 +60,16 @@ class Foto:
         tmp.write_text(json.dumps(self.daten()), encoding="utf-8")
         os.replace(tmp, self.ordner / "foto.json")
 
+    def aktualisieren(self, **felder) -> None:
+        """Setzt nur die genannten Felder und speichert. Threadsicher: Hooks und Worker
+        (Gesicht, Freistellung) schreiben parallel, darum immer diese Methode nutzen."""
+        with _speicher_lock:
+            aktuell = Foto.laden(self.ordner)
+            for name, wert in felder.items():
+                setattr(aktuell, name, wert)
+                setattr(self, name, wert)
+            aktuell.speichern()
+
     @classmethod
     def laden(cls, ordner: Path) -> "Foto":
         return cls(**json.loads((ordner / "foto.json").read_text(encoding="utf-8")), ordner=ordner)
@@ -69,7 +80,7 @@ nach_upload: list[Callable[[Foto], None]] = []
 
 Registrieren mit `fotos.nach_upload.append(callback)`. Der Callback bekommt das `Foto`
 (Arbeitskopie unter `foto.arbeitskopie`), ändert z. B. `foto.gesicht` oder `foto.freistellung`
-und ruft `foto.speichern()` auf. Ein Fehler in einem Callback wird geloggt, die übrigen laufen weiter.
+und speichert mit `foto.aktualisieren(feld=wert)` (nicht `speichern()`, wegen paralleler Worker). Ein Fehler in einem Callback wird geloggt, die übrigen laufen weiter.
 """
 
 

@@ -150,3 +150,21 @@ def test_upload_png_und_heic(client, format, name):
 
     assert antwort.status_code == 200
     assert antwort.json()["breite_px"] == 300
+
+
+def test_aktualisieren_aendert_nur_genannte_felder(tmp_path):
+    import threading
+    from app.fotos import Foto
+
+    foto = Foto(id="x", breite_px=10, hoehe_px=10, vorschau_skala=1.0, ordner=tmp_path)
+    foto.speichern()
+    andere = Foto.laden(tmp_path)
+
+    t = [threading.Thread(target=foto.aktualisieren, kwargs={"gesicht": {"x": 1}}),
+         threading.Thread(target=andere.aktualisieren, kwargs={"freistellung": "fertig"})]
+    for th in t: th.start()
+    for th in t: th.join()
+
+    ergebnis = Foto.laden(tmp_path)
+    assert ergebnis.gesicht == {"x": 1}
+    assert ergebnis.freistellung == "fertig"
