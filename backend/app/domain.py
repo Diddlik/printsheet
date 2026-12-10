@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Vorlage(BaseModel):
@@ -14,6 +14,12 @@ class Vorlage(BaseModel):
     eckenradius_mm: float = Field(default=0, ge=0)
     regel: Literal["pass_de", "bewerbung", "mittig"] = "mittig"
     eingebaut: bool = False
+
+    @model_validator(mode="after")
+    def _eckenradius_passt(self):
+        if self.eckenradius_mm > min(self.breite_mm, self.hoehe_mm) / 2:
+            raise ValueError("eckenradius_mm darf höchstens die halbe kurze Seite sein")
+        return self
 
 
 class Bogen(BaseModel):

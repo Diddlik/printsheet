@@ -47,3 +47,17 @@ def test_eigene_vorlage_anlegen_bleibt_gespeichert(client, tmp_path):
     neuer_client = TestClient(create_app())
     assert neu in neuer_client.get("/api/vorlagen").json()
     assert (tmp_path / "vorlagen.json").exists()
+
+
+@pytest.mark.parametrize(
+    "aenderung",
+    [{"breite_mm": 0}, {"hoehe_mm": -5}, {"eckenradius_mm": 15.1}, {"eckenradius_mm": -1}],
+)
+def test_ungueltige_vorlage_wird_abgelehnt(client, aenderung):
+    antwort = client.post("/api/vorlagen", json={**EIGENE, **aenderung})
+
+    assert antwort.status_code == 422
+
+
+def test_eckenradius_genau_halbe_kurze_seite_ist_erlaubt(client):
+    assert client.post("/api/vorlagen", json={**EIGENE, "eckenradius_mm": 15}).status_code == 201
