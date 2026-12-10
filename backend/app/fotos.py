@@ -10,8 +10,11 @@ Ablage unter `DATA_DIR/fotos/<sitzung>/<foto_id>/`:
 
 import io
 import json
+import logging
 import os
+import threading
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -21,6 +24,7 @@ from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
 register_heif_opener()
+log = logging.getLogger(__name__)
 
 VORSCHAU_KANTE = 1600
 MAX_BYTES = 60 * 1024 * 1024
@@ -55,6 +59,23 @@ class Foto:
     @classmethod
     def laden(cls, ordner: Path) -> "Foto":
         return cls(**json.loads((ordner / "foto.json").read_text(encoding="utf-8")), ordner=ordner)
+
+
+nach_upload: list[Callable[[Foto], None]] = []
+"""Hook: Callbacks, die nach jedem Upload nacheinander in einem Hintergrund-Thread laufen.
+
+Registrieren mit `fotos.nach_upload.append(callback)`. Der Callback bekommt das `Foto`
+(Arbeitskopie unter `foto.arbeitskopie`), ändert z. B. `foto.gesicht` oder `foto.freistellung`
+und ruft `foto.speichern()` auf. Ein Fehler in einem Callback wird geloggt, die übrigen laufen weiter.
+"""
+
+
+def _hooks_ausfuehren(foto: Foto) -> None:
+    for callback in list(nach_upload):
+        try:
+            callback(foto)
+        except Exception:
+            log.exception("nach_upload-Hook %s fehlgeschlagen für Foto %s", callback, foto.id)
 
 
 def einbinden(app: FastAPI) -> None:
@@ -100,6 +121,7 @@ def einbinden(app: FastAPI) -> None:
         vorschau.convert("RGB").save(ordner / "vorschau.jpg", quality=90)
         foto = Foto(foto_id, gedreht.width, gedreht.height, vorschau.width / gedreht.width, ordner=ordner)
         foto.speichern()
+        threading.Thread(target=_hooks_ausfuehren, args=(foto,), daemon=True).start()
         return foto.daten()
 
     @router.get("/{foto_id}")

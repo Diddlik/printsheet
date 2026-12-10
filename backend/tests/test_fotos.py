@@ -1,10 +1,12 @@
 import io
+import threading
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import fotos
 from app.main import create_app
 
 SITZUNG = str(uuid.uuid4())
@@ -95,6 +97,27 @@ def test_datei_ueber_60_mb_wird_abgewiesen(client, tmp_path):
 
     assert hochladen(client, zu_gross).status_code == 413
     assert not (tmp_path / "fotos" / SITZUNG).exists()
+
+
+def test_nach_upload_hook_laeuft_im_hintergrund_und_kann_foto_aendern(client, monkeypatch):
+    fertig = threading.Event()
+    threads = []
+
+    def freistellen(foto):
+        threads.append(threading.current_thread())
+        assert Image.open(foto.arbeitskopie).size == (400, 200)
+        foto.freistellung = "fertig"
+        foto.speichern()
+        fertig.set()
+
+    monkeypatch.setattr(fotos, "nach_upload", [freistellen])
+
+    foto = hochladen(client, bild()).json()
+
+    assert fertig.wait(5)
+    assert threads[0] is not threading.main_thread()
+    aktuell = client.get(f"/api/fotos/{foto['id']}", headers={"X-Sitzung": SITZUNG}).json()
+    assert aktuell["freistellung"] == "fertig"
 
 
 @pytest.mark.parametrize("format,name", [("PNG", "foto.png"), ("HEIF", "IMG_0001.HEIC")])
