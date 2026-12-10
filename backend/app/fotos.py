@@ -1,0 +1,85 @@
+"""Foto-Upload, Sitzungstrennung und Hook `nach_upload`.
+
+Ablage unter `DATA_DIR/fotos/<sitzung>/<foto_id>/`:
+- `original.<endung>`  hochgeladene Datei, unverändert
+- `arbeitskopie.png`   EXIF-gedrehtes Original in voller Auflösung, verlustfrei.
+                       Grundlage für Freistellung (05), Gesichtserkennung (06) und Export (07).
+- `vorschau.jpg`       EXIF-gedreht, lange Kante ≤ 1600 px
+- `foto.json`          Felder von `Foto` laut Spec
+"""
+
+import json
+import os
+import uuid
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from fastapi import APIRouter, FastAPI, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from PIL import Image, ImageOps
+
+VORSCHAU_KANTE = 1600
+
+
+@dataclass
+class Foto:
+    id: str
+    breite_px: int
+    hoehe_px: int
+    vorschau_skala: float
+    gesicht: dict | None = None
+    freistellung: str = "wartet"
+    ordner: Path = field(default=None, repr=False)
+
+    @property
+    def arbeitskopie(self) -> Path:
+        return self.ordner / "arbeitskopie.png"
+
+    def daten(self) -> dict:
+        d = asdict(self)
+        del d["ordner"]
+        return d
+
+    def speichern(self) -> None:
+        """Schreibt foto.json atomar. Hooks ändern z. B. `gesicht`/`freistellung` und rufen das hier auf."""
+        tmp = self.ordner / "foto.json.tmp"
+        tmp.write_text(json.dumps(self.daten()), encoding="utf-8")
+        os.replace(tmp, self.ordner / "foto.json")
+
+    @classmethod
+    def laden(cls, ordner: Path) -> "Foto":
+        return cls(**json.loads((ordner / "foto.json").read_text(encoding="utf-8")), ordner=ordner)
+
+
+def einbinden(app: FastAPI) -> None:
+    fotos_dir = app.state.data_dir / "fotos"
+    router = APIRouter(prefix="/api/fotos")
+
+    def foto_ordner(sitzung: str, foto_id: str) -> Path:
+        ordner = fotos_dir / sitzung / foto_id
+        if not (ordner / "foto.json").is_file():
+            raise HTTPException(404)
+        return ordner
+
+    @router.post("")
+    def hochladen(datei: UploadFile, x_sitzung: str = Header()):
+        foto_id = str(uuid.uuid4())
+        ordner = fotos_dir / x_sitzung / foto_id
+        ordner.mkdir(parents=True)
+        original = ordner / "original.jpg"
+        original.write_bytes(datei.file.read())
+        with Image.open(original) as bild:
+            gedreht = ImageOps.exif_transpose(bild)
+        gedreht.save(ordner / "arbeitskopie.png")
+        vorschau = gedreht.copy()
+        vorschau.thumbnail((VORSCHAU_KANTE, VORSCHAU_KANTE))
+        vorschau.convert("RGB").save(ordner / "vorschau.jpg", quality=90)
+        foto = Foto(foto_id, gedreht.width, gedreht.height, vorschau.width / gedreht.width, ordner=ordner)
+        foto.speichern()
+        return foto.daten()
+
+    @router.get("/{foto_id}")
+    def lesen(foto_id: str, x_sitzung: str = Header()):
+        return Foto.laden(foto_ordner(x_sitzung, foto_id)).daten()
+
+    app.include_router(router)
