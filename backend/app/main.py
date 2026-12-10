@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import fotos, listen
+from app import fotos, freistellung, listen  # noqa: F401  freistellung registriert sich an fotos.nach_upload
 
 STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 

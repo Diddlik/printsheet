@@ -1,7 +1,16 @@
+import io
+import threading
+import time
+import uuid
+
 import pytest
+from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import fotos, freistellung
+from app.fotos import Foto
 from app.freistellung import hintergrund_anwenden
+from app.main import create_app
 
 ROT, BLAU = (255, 0, 0), (0, 0, 255)
 
@@ -65,3 +74,106 @@ def test_unbekannte_art_gibt_fehler():
 
     with pytest.raises(ValueError):
         hintergrund_anwenden(rgb, maske, {"art": "bild"})
+
+
+# --- Warteschlange und API ----------------------------------------------------
+
+SITZUNG = {"X-Sitzung": str(uuid.uuid4())}
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(fotos, "nach_upload", [freistellung.einplanen])
+    return TestClient(create_app())
+
+
+def hochladen(client, groesse=(40, 20)):
+    puffer = io.BytesIO()
+    Image.new("RGB", groesse, "red").save(puffer, format="PNG")
+    return client.post("/api/fotos", files={"datei": ("f.png", puffer.getvalue())}, headers=SITZUNG).json()
+
+
+def warten(bedingung):
+    for _ in range(100):
+        if bedingung():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def status(client, foto_id):
+    return client.get(f"/api/fotos/{foto_id}", headers=SITZUNG).json()["freistellung"]
+
+
+def test_freistellung_wird_nach_upload_berechnet(client, monkeypatch):
+    groessen = []
+
+    def fake(bild):
+        groessen.append(bild.size)
+        return Image.new("L", bild.size, 255)
+
+    monkeypatch.setattr(freistellung, "modell", fake)
+
+    foto = hochladen(client, (3200, 2000))
+
+    assert warten(lambda: status(client, foto["id"]) == "fertig")
+    assert groessen == [(3200, 2000)]
+    antwort = client.get(f"/api/fotos/{foto['id']}/freistellung", headers=SITZUNG)
+    assert antwort.status_code == 200
+    assert antwort.headers["content-type"] == "image/png"
+    maske = Image.open(io.BytesIO(antwort.content))
+    assert (maske.size, maske.mode) == ((1600, 1000), "L")
+
+
+def test_hook_kehrt_sofort_zurueck(tmp_path, monkeypatch):
+    weiter = threading.Event()
+
+    def langsam(bild):
+        weiter.wait(5)
+        return Image.new("L", bild.size, 255)
+
+    monkeypatch.setattr(freistellung, "modell", langsam)
+    Image.new("RGB", (40, 20)).save(tmp_path / "arbeitskopie.png")
+    foto = Foto("x", 40, 20, 1.0, ordner=tmp_path)
+    foto.speichern()
+
+    start = time.monotonic()
+    freistellung.einplanen(foto)
+
+    assert time.monotonic() - start < 0.5
+    assert warten(lambda: Foto.laden(tmp_path).freistellung == "laeuft")
+    weiter.set()
+    assert warten(lambda: Foto.laden(tmp_path).freistellung == "fertig")
+
+
+def test_nur_ein_job_gleichzeitig(client, monkeypatch):
+    laufend, maximal = [0], [0]
+    lock = threading.Lock()
+
+    def zaehlend(bild):
+        with lock:
+            laufend[0] += 1
+            maximal[0] = max(maximal[0], laufend[0])
+        time.sleep(0.1)
+        with lock:
+            laufend[0] -= 1
+        return Image.new("L", bild.size, 255)
+
+    monkeypatch.setattr(freistellung, "modell", zaehlend)
+    ids = [hochladen(client)["id"] for _ in range(3)]
+
+    assert all(warten(lambda i=i: status(client, i) == "fertig") for i in ids)
+    assert maximal[0] == 1
+
+
+def test_fehler_im_modell_setzt_status_fehler(client, monkeypatch):
+    def kaputt(bild):
+        raise RuntimeError("GPU weg")
+
+    monkeypatch.setattr(freistellung, "modell", kaputt)
+
+    foto = hochladen(client)
+
+    assert warten(lambda: status(client, foto["id"]) == "fehler")
+    assert client.get(f"/api/fotos/{foto['id']}/freistellung", headers=SITZUNG).status_code == 404
