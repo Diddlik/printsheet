@@ -94,7 +94,7 @@ def test_kein_erlaubtes_bild_gibt_415(client, tmp_path, daten):
     assert not (tmp_path / "fotos" / SITZUNG).exists()
 
 
-def test_datei_ueber_60_mb_wird_abgewiesen(client, tmp_path):
+def test_foto_ueber_60_mb_wird_abgewiesen(client, tmp_path):
     zu_gross = bild() + b"\0" * (60 * 1024 * 1024)
 
     assert hochladen(client, zu_gross).status_code == 413

@@ -1,7 +1,7 @@
 """Foto-Upload, Sitzungstrennung und Hook `nach_upload`.
 
 Ablage unter `DATA_DIR/fotos/<sitzung>/<foto_id>/`:
-- `original.<endung>`  hochgeladene Datei, unverändert
+- `original.<endung>`  hochgeladenes Foto, unverändert
 - `arbeitskopie.png`   EXIF-gedrehtes Original in voller Auflösung, verlustfrei.
                        Grundlage für Freistellung (05), Gesichtserkennung (06) und Export (07).
 - `vorschau.jpg`       EXIF-gedreht, lange Kante ≤ 1600 px
@@ -148,12 +148,12 @@ def einbinden(app: FastAPI) -> None:
         return ordner
 
     @router.post("")
-    def hochladen(datei: UploadFile, x_sitzung: str = Header()):
+    def hochladen(datei: UploadFile, x_sitzung: str = Header()):  # `datei` ist der multipart-Feldname der API
         foto_id = str(uuid.uuid4())
         ordner = pfad(x_sitzung, foto_id)
         daten = datei.file.read(MAX_BYTES + 1)
         if len(daten) > MAX_BYTES:
-            raise HTTPException(413, "Datei größer als 60 MB")
+            raise HTTPException(413, "Foto größer als 60 MB")
         try:
             with Image.open(io.BytesIO(daten), formats=list(ENDUNGEN)) as bild:
                 bild.load()
