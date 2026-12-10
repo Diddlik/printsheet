@@ -79,6 +79,22 @@ def test_api_richtet_nach_gespeichertem_gesicht_aus(tmp_path, monkeypatch):
     assert client.post("/api/ausrichtung", json=anfrage, headers=fremde_sitzung).status_code == 404
 
 
+def test_api_erkennt_das_gesicht_selbst_wenn_der_hook_noch_nicht_fertig_ist(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(ausrichtung, "gesicht_erkennen", lambda pfad: GESICHT)
+    client = TestClient(create_app())
+    sitzung = {"X-Sitzung": str(uuid.uuid4())}
+    puffer = io.BytesIO()
+    Image.new("RGB", (4000, 4000)).save(puffer, format="PNG")
+    foto = client.post("/api/fotos", files={"datei": ("f.png", puffer.getvalue())}, headers=sitzung).json()
+    assert foto["gesicht"] is None
+
+    antwort = client.post("/api/ausrichtung", json={"foto_id": foto["id"], "vorlage": QUADRAT.model_dump()}, headers=sitzung)
+
+    assert antwort.json() == pytest.approx({"cx": 2000, "cy": 1750, "skala": 25, "winkel": 0})
+    assert client.get(f"/api/fotos/{foto['id']}", headers=sitzung).json()["gesicht"] == GESICHT
+
+
 TESTFOTO = Path("F:/foto editr/20261209_191827.jpg")
 
 

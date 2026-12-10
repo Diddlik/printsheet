@@ -4,6 +4,7 @@ Die Regeln sind reine Funktionen: Vorlage + Gesicht (Pixel des EXIF-gedrehten Or
 → (cx, cy, skala). `einpassen` schiebt bzw. verkleinert den Ausschnitt danach ins Foto.
 """
 
+import logging
 import os
 from pathlib import Path
 
@@ -14,6 +15,8 @@ from pydantic import BaseModel
 from app import fotos
 from app.domain import Ausschnitt, Gesicht, Vorlage
 from app.fotos import Foto
+
+log = logging.getLogger(__name__)
 
 MODELL_PFAD = os.environ.get("GESICHT_MODELL", "/models/face_detection_yunet_2023mar.onnx")
 ERKENNUNG_KANTE = 1024  # YuNet läuft auf einer verkleinerten Kopie; Koordinaten werden zurückgerechnet
@@ -37,11 +40,12 @@ def gesicht_erkennen(pfad: Path) -> Gesicht | None:
     return Gesicht(x=x, y=y, w=w, h=h, augen=[[rx, ry], [lx, ly]])
 
 
-def gesicht_speichern(foto: Foto) -> None:
+def gesicht_speichern(foto: Foto) -> Gesicht | None:
     """Hook `nach_upload`: schreibt nur `gesicht`, weil die Freistellung parallel schreibt."""
     gesicht = gesicht_erkennen(foto.arbeitskopie)
     if gesicht:
         foto.aktualisieren(gesicht=gesicht)
+    return gesicht
 
 
 fotos.nach_upload.append(gesicht_speichern)
@@ -97,4 +101,11 @@ def einbinden(app: FastAPI) -> None:
     @app.post("/api/ausrichtung")
     def ausrichtung(anfrage: Anfrage, x_sitzung: str = Header()) -> Ausschnitt:
         foto = Foto.laden(app.state.foto_ordner(x_sitzung, anfrage.foto_id))
-        return ausrichten(anfrage.vorlage, foto.breite_px, foto.hoehe_px, foto.gesicht)
+        gesicht = foto.gesicht
+        if gesicht is None:
+            # Der Client fragt direkt nach dem Upload, oft bevor der Hook fertig ist: dann hier erkennen.
+            try:
+                gesicht = gesicht_speichern(foto)
+            except Exception:
+                log.exception("Gesichtserkennung für Foto %s fehlgeschlagen", foto.id)
+        return ausrichten(anfrage.vorlage, foto.breite_px, foto.hoehe_px, gesicht)
