@@ -32,3 +32,18 @@ def test_mitgelieferte_vorlagen(client):
         ("rechteck", 50, 50, "mittig"),
     }
     assert all(v["eingebaut"] for v in vorlagen.values())
+
+
+EIGENE = {"name": "Oval 30×40", "form": "oval", "breite_mm": 30, "hoehe_mm": 40}
+
+
+def test_eigene_vorlage_anlegen_bleibt_gespeichert(client, tmp_path):
+    antwort = client.post("/api/vorlagen", json={**EIGENE, "eingebaut": True})
+
+    assert antwort.status_code == 201
+    neu = antwort.json()
+    assert neu["id"] and neu["eingebaut"] is False
+    assert neu["regel"] == "mittig"
+    neuer_client = TestClient(create_app())
+    assert neu in neuer_client.get("/api/vorlagen").json()
+    assert (tmp_path / "vorlagen.json").exists()
