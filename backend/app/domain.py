@@ -1,0 +1,40 @@
+"""Vorlage, Bogen, Ausschnitt: reine Daten ohne I/O. Alle Maße in mm (siehe spec.md)."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Vorlage(BaseModel):
+    id: str = ""
+    name: str
+    form: Literal["rechteck", "kreis", "oval"]
+    breite_mm: float = Field(gt=0)
+    hoehe_mm: float = Field(gt=0)
+    eckenradius_mm: float = Field(default=0, ge=0)
+    regel: Literal["pass_de", "bewerbung", "mittig"] = "mittig"
+    eingebaut: bool = False
+
+
+class Bogen(BaseModel):
+    id: str = ""
+    name: str
+    breite_mm: float = Field(gt=0)
+    hoehe_mm: float = Field(gt=0)
+    eingebaut: bool = False
+
+
+class Ausschnitt(BaseModel):
+    cx: float
+    cy: float
+    skala: float = Field(gt=0)
+    winkel: float = 0
+
+
+VORLAGEN = [
+    Vorlage(id="pass_de", name="Pass DE 35×45", form="rechteck", breite_mm=35, hoehe_mm=45, regel="pass_de", eingebaut=True),
+    Vorlage(id="bewerbung_40x60", name="Bewerbung 40×60", form="rechteck", breite_mm=40, hoehe_mm=60, regel="bewerbung", eingebaut=True),
+    Vorlage(id="bewerbung_45x60", name="Bewerbung 45×60", form="rechteck", breite_mm=45, hoehe_mm=60, regel="bewerbung", eingebaut=True),
+    Vorlage(id="kreis_70", name="Kreis Ø70", form="kreis", breite_mm=70, hoehe_mm=70, regel="mittig", eingebaut=True),
+    Vorlage(id="quadrat_50", name="Quadrat 50×50", form="rechteck", breite_mm=50, hoehe_mm=50, regel="mittig", eingebaut=True),
+]
