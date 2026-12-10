@@ -260,6 +260,8 @@ export function createSitzung(api: Api, speicher: Storage) {
       schritt((z) => z);
       return fuellen(motivId);
     },
+    /** „Motiv einzeln exportieren“: eine Kopie als PNG. */
+    motivPng: (motivId: string) => api.exportMotiv(zustand.motive.find((m) => m.id === motivId)!),
     duplizieren: (motivId: string) =>
       motiveAendern((ms) => ms.flatMap((m) => (m.id === motivId ? [m, { ...structuredClone(m), id: uuid() }] : [m]))),
     loeschen: (motivId: string) => motiveAendern((ms) => ms.filter((m) => m.id !== motivId)),

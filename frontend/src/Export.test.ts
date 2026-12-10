@@ -107,6 +107,22 @@ test('Export-Dialog: Standardwerte, Druckhinweis, dpi und Warnungen, Download', 
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+test('Motiv einzeln als PNG exportieren', async () => {
+  antworten['POST /api/export/motiv'] = () => new Response('png', { headers: { 'Content-Type': 'image/png' } });
+  const motive = await mitMotiv();
+  await fireEvent.click(within(motive).getByRole('button', { name: 'Motiv einzeln exportieren (PNG)' }));
+  await vi.waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled());
+  const a = anfragen.find((x) => x.url === '/api/export/motiv')!.daten;
+  expect(a.motiv.foto_id).toBe('f1');
+});
+
+test('Motiv als PNG: Meldung, wenn die Freistellung noch läuft (409)', async () => {
+  antworten['POST /api/export/motiv'] = () => Response.json({ detail: 'nicht fertig' }, { status: 409 });
+  const motive = await mitMotiv();
+  await fireEvent.click(within(motive).getByRole('button', { name: 'Motiv einzeln exportieren (PNG)' }));
+  expect((await within(motive).findByRole('alert')).textContent).toContain('Die Freistellung ist noch nicht fertig');
+});
+
 test('Export: verständliche Meldung, wenn die Freistellung noch läuft (409)', async () => {
   antworten['POST /api/export'] = () => Response.json({ detail: 'Freistellung für Foto f1 ist noch nicht fertig' }, { status: 409 });
   await mitMotiv();

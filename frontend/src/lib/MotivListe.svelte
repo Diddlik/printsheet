@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
+  import { exportFehler, herunterladen } from './datei';
   import MotivBild from './MotivBild.svelte';
   import Symbol from './Symbol.svelte';
 
@@ -20,6 +21,16 @@
   const freistellungText = { wartet: 'Freistellung wartet …', laeuft: 'Freistellung läuft …', fehler: 'Freistellung fehlgeschlagen', fertig: '' };
 
   const auf = (m: Motiv) => z.kopien.filter((k) => k.motiv_id === m.id).length;
+
+  let pngFehler = $state<Record<string, string>>({});
+  async function alsPng(m: Motiv) {
+    delete pngFehler[m.id];
+    try {
+      herunterladen(await sitzung.motivPng(m.id), `motiv-${m.vorlage.name}.png`);
+    } catch (e) {
+      pngFehler[m.id] = exportFehler(e);
+    }
+  }
 </script>
 
 <section class="motive" aria-labelledby="motive-titel">
@@ -78,10 +89,15 @@
           {#if status !== 'fertig'}
             <p class="status" class:fehler={status === 'fehler'} id="status-{m.id}">{freistellungText[status]}</p>
           {/if}
+          {#if pngFehler[m.id]}
+            <p class="png-fehler" role="alert">{pngFehler[m.id]}</p>
+          {/if}
         </div>
         <div class="aktionen">
           <button class="symbol leise" aria-label="Bearbeiten" title="Bearbeiten" onclick={() => sitzung.motivBearbeiten(m.id)}><Symbol name="bearbeiten" /></button>
           <button class="symbol leise" aria-label="Duplizieren" title="Duplizieren" onclick={() => sitzung.duplizieren(m.id)}><Symbol name="kopieren" /></button>
+          <button class="symbol leise" aria-label="Motiv einzeln exportieren (PNG)" title="Motiv einzeln exportieren (PNG)"
+            onclick={() => alsPng(m)}><Symbol name="export" /></button>
           <button class="symbol leise" aria-label="Löschen" title="Löschen" onclick={() => sitzung.loeschen(m.id)}><Symbol name="loeschen" /></button>
         </div>
       </li>
@@ -120,6 +136,7 @@
   .anzahl button { border: 0; background: transparent; min-height: 42px; }
   .anzahl output { min-width: 3ch; text-align: center; font-weight: 600; }
   .klein-knopf { font-size: 0.85rem; }
+  .png-fehler { font-size: 0.85rem; color: var(--warn); }
   .warnung { color: var(--warn); font-size: 0.85rem; font-weight: 600; }
   .status { font-size: 0.85rem; color: var(--text-leise); display: flex; align-items: center; gap: 6px; }
   .status::before {
