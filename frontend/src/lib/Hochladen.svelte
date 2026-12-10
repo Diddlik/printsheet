@@ -2,7 +2,7 @@
   // Upload-Fläche: Ziehen und Ablegen, Datei wählen, auf dem Handy direkt die Kamera.
   import Symbol from './Symbol.svelte';
 
-  let { hochladen, gross = false }: { hochladen: (dateien: File[]) => void; gross?: boolean } = $props();
+  let { hochladen, gross = false }: { hochladen: (fotos: File[]) => void; gross?: boolean } = $props();
   let drueber = $state(false);
   const typen = 'image/jpeg,image/png,image/heic,image/heif,.heic,.heif';
 

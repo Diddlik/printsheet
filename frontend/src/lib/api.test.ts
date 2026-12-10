@@ -108,8 +108,8 @@ test('fotoHochladen meldet den Fortschritt und liefert das Foto', async () => {
   vi.stubGlobal('XMLHttpRequest', FakeXhr);
   const fortschritt: number[] = [];
   const api = createApi(() => 's');
-  const datei = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
-  expect(await api.fotoHochladen(datei, (p) => fortschritt.push(p))).toEqual(foto);
+  const original = new File(['x'], 'a.jpg', { type: 'image/jpeg' });
+  expect(await api.fotoHochladen(original, (p) => fortschritt.push(p))).toEqual(foto);
   expect(FakeXhr.letztes.methode).toBe('POST');
   expect(FakeXhr.letztes.url).toBe('/api/fotos');
   expect(FakeXhr.letztes.kopfzeilen['X-Sitzung']).toBe('s');

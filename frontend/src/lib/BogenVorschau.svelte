@@ -4,7 +4,7 @@
   import type { Ansicht, Sitzung } from './sitzung';
   import { ausgerichtet } from './sitzung';
   import { einrasten } from './einrasten';
-  import MotivBild from './MotivBild.svelte';
+  import MotivVorschau from './MotivVorschau.svelte';
 
   let { sitzung, z }: { sitzung: Sitzung; z: Ansicht } = $props();
 
@@ -133,7 +133,7 @@
         onpointerdown={(e) => runter(e, i)}
         onkeydown={(e) => taste(e, i)}
       >
-        <MotivBild motiv={m} foto={fotoVon(m.foto_id)} {sitzung} uid="k{i}" />
+        <MotivVorschau motiv={m} foto={fotoVon(m.foto_id)} {sitzung} uid="k{i}" />
         <rect class="fokusrahmen" x="-1" y="-1" width={m.vorlage.breite_mm + 2} height={m.vorlage.hoehe_mm + 2} rx="1.5" />
       </g>
     {/if}
@@ -145,7 +145,7 @@
   {#each ueberlauf as k, i (i)}
     {@const m = motivVon(k.motiv_id)}
     <g class="ueberzaehlig" transform="translate({k.x} {k.y})" role="img" aria-label="{m.vorlage.name}: Kopie passt nicht auf den Bogen">
-      <MotivBild motiv={m} foto={fotoVon(m.foto_id)} {sitzung} uid="u{i}" kontur="#b3261e" />
+      <MotivVorschau motiv={m} foto={fotoVon(m.foto_id)} {sitzung} uid="u{i}" kontur="#b3261e" />
       <rect width={m.vorlage.breite_mm} height={m.vorlage.hoehe_mm} clip-path="url(#form-u{i})"
         fill="#b3261e" fill-opacity="0.3" stroke="#b3261e" stroke-width="1.2" />
     </g>

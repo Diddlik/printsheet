@@ -131,7 +131,7 @@ export function createApi(sitzung: () => string) {
     bogenLoeschen: async (id: string) => { await anfrage(`/api/boegen/${id}`, { method: 'DELETE' }); },
 
     /** Upload per XHR, damit der Fortschritt (0…1) sichtbar ist. */
-    fotoHochladen: (datei: File, fortschritt?: (anteil: number) => void) =>
+    fotoHochladen: (foto: File, fortschritt?: (anteil: number) => void) =>
       new Promise<Foto>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/fotos');
@@ -145,11 +145,11 @@ export function createApi(sitzung: () => string) {
         };
         xhr.onerror = () => reject(new ApiFehler(0, 'Server nicht erreichbar'));
         const form = new FormData();
-        form.append('datei', datei);
+        form.append('datei', foto); // Feldname `datei` ist Teil der API
         xhr.send(form);
       }),
     foto: (id: string) => json<Foto>(`/api/fotos/${id}`),
-    /** Lädt Vorschau oder Freistellungs-Maske mit Sitzungs-Header und liefert eine Objekt-URL. */
+    /** Lädt Vorschau oder Freistellung mit Sitzungs-Header und liefert eine Objekt-URL. */
     bild: async (id: string, art: 'vorschau' | 'freistellung') =>
       URL.createObjectURL(await (await anfrage(`/api/fotos/${id}/${art}`)).blob()),
 

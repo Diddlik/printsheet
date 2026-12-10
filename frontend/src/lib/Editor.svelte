@@ -1,13 +1,13 @@
 <script lang="ts">
   // Zuschnitt-Editor (Ticket 09): Die Form der Vorlage steht fest in der Mitte, das Foto bewegt sich darunter.
   // Konva zeichnet Foto und Abdunklung, die Gesten rechnen über die reinen Funktionen in ausschnitt.ts.
-  // Innerhalb der Form zeigt MotivBild den gewählten Hintergrund genau wie im Bogen.
+  // Innerhalb der Form zeigt MotivVorschau den gewählten Hintergrund genau wie im Bogen.
   import Konva from 'konva';
   import { onMount, untrack } from 'svelte';
   import type { Api, Ausschnitt, Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
   import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, STAERKE_MM, zoomen, type Punkt } from './ausschnitt';
-  import MotivBild from './MotivBild.svelte';
+  import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
 
   let { sitzung, api, z, motivId }: {
@@ -241,7 +241,7 @@
         <svg class="ueber-form" style="left: {form.x}px; top: {form.y}px; width: {form.w}px; height: {form.h}px"
           viewBox="0 0 {v.breite_mm} {v.hoehe_mm}" aria-hidden="true">
           {#if zeigeHintergrund}
-            <MotivBild motiv={{ ...motiv, ausschnitt: a, hintergrund: h } satisfies Motiv} {foto} {sitzung} uid="editor" kontur="transparent" />
+            <MotivVorschau motiv={{ ...motiv, ausschnitt: a, hintergrund: h } satisfies Motiv} {foto} {sitzung} uid="editor" kontur="transparent" />
           {/if}
           {#if hilfe && hilfslinien}
             <g class="hilfe">

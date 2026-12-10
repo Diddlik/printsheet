@@ -1,8 +1,8 @@
 <svelte:options namespace="svg" />
 
 <script lang="ts">
-  // Ein Motiv in mm-Koordinaten (0,0 bis Vorlagenbreite/-höhe): Vorschaubild mit Ausschnitt,
-  // Maske der Form und Hintergrund-Vorschau. Wird im Bogen und in der Seitenleiste genutzt.
+  // Ein Motiv in mm-Koordinaten (0,0 bis Vorlagenbreite/-höhe): Vorschau des Fotos mit Ausschnitt,
+  // beschnitten auf die Form, und Hintergrund. Wird im Bogen, in der Seitenleiste und im Editor genutzt.
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
   import { unschaerfePx } from './ausschnitt';
@@ -50,11 +50,11 @@
             <filter id="unscharf-{uid}" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation={unschaerfePx(h, a)} /></filter>
             <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" filter="url(#unscharf-{uid})" />
           {/if}
-          {#await sitzung.bild(foto.id, 'freistellung') then maske}
-            <mask id="maske-{uid}" maskUnits="userSpaceOnUse" x="0" y="0" width={foto.breite_px} height={foto.hoehe_px}>
-              <image href={maske} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" />
+          {#await sitzung.bild(foto.id, 'freistellung') then freistellung}
+            <mask id="freistellung-{uid}" maskUnits="userSpaceOnUse" x="0" y="0" width={foto.breite_px} height={foto.hoehe_px}>
+              <image href={freistellung} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" />
             </mask>
-            <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" mask="url(#maske-{uid})" />
+            <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" mask="url(#freistellung-{uid})" />
           {:catch}
             <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" />
           {/await}

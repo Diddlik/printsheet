@@ -2,7 +2,7 @@
   import type { Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
   import { exportFehler, herunterladen } from './datei';
-  import MotivBild from './MotivBild.svelte';
+  import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
   import { STAERKE_MM } from './ausschnitt';
 
@@ -46,7 +46,7 @@
       <li class="motiv">
         <button class="vorschau leise" onclick={() => sitzung.motivBearbeiten(m.id)} aria-label="{m.vorlage.name} bearbeiten">
           <svg viewBox="-1 -1 {m.vorlage.breite_mm + 2} {m.vorlage.hoehe_mm + 2}" aria-hidden="true">
-            <MotivBild motiv={m} {foto} {sitzung} uid="l-{m.id}" />
+            <MotivVorschau motiv={m} {foto} {sitzung} uid="l-{m.id}" />
           </svg>
         </button>
         <div class="felder">
