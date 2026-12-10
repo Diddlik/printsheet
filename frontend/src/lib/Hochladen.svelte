@@ -13,6 +13,7 @@
   }
   function abgelegt(e: DragEvent) {
     e.preventDefault();
+    e.stopPropagation(); // sonst lädt der Fenster-Handler in App.svelte dieselben Dateien ein zweites Mal hoch
     drueber = false;
     if (e.dataTransfer?.files.length) hochladen([...e.dataTransfer.files]);
   }

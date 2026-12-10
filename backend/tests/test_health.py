@@ -19,6 +19,17 @@ def test_health_meldet_ok_und_gpu_provider(tmp_path, monkeypatch):
     assert daten["gpu"] in ("GPU", "CPU")
 
 
+def test_health_meldet_das_geraet_des_geladenen_modells(tmp_path, monkeypatch):
+    """GPU erkannt, aber das Modell läuft dort nicht (UHD 630): health meldet dann CPU."""
+    from app import freistellung, main
+
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(main, "gpu_provider", lambda: "GPU")
+    monkeypatch.setattr(freistellung, "geraet", "CPU")
+
+    assert TestClient(create_app()).get("/api/health").json()["gpu"] == "CPU"
+
+
 def test_liefert_gebautes_frontend_unter_wurzel_aus(tmp_path, monkeypatch):
     dist = tmp_path / "dist"
     dist.mkdir()

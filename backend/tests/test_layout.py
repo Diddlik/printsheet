@@ -104,3 +104,13 @@ def test_api_layout_lehnt_negative_anzahl_ab(tmp_path, monkeypatch):
     )
 
     assert antwort.status_code == 422
+
+
+def test_zwei_kreise_75_passen_auf_10x15_nur_ohne_rand_und_abstand():
+    kreis_75 = KREIS_70.model_copy(update={"id": "kreis_75", "breite_mm": 75, "hoehe_mm": 75})
+    motive = [LayoutMotiv(id="m1", vorlage=kreis_75, anzahl=2)]
+
+    assert anordnen(BOGEN_10X15, motive, 3, 3).model_dump()["ueberlauf"] == [{"motiv_id": "m1", "anzahl": 1}]
+    ohne = anordnen(BOGEN_10X15, motive, 0, 0).model_dump()
+    assert ohne["ueberlauf"] == []
+    assert [(k["x_mm"], k["y_mm"]) for k in ohne["kopien"]] == [(12.5, 0), (12.5, 75)]

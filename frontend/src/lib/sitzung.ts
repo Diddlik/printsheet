@@ -29,11 +29,13 @@ export interface Ansicht extends Zustand {
 }
 
 const SCHLUESSEL = { id: 'printsheet.sitzung.id', stand: 'printsheet.sitzung', vorlage: 'printsheet.letzteVorlage' };
+/** Empfohlener Mindestwert für Rand und Abstand; darunter zeigt die App eine Warnung, erlaubt es aber. */
+export const EMPFOHLEN_MM = 3;
 const FUELLEN = 99;
 const ABFRAGE_MS = 2000;
 
 const leer = (bogen: Bogen | null): Zustand => ({
-  motive: [], bogen, quer: false, rand_mm: 3, abstand_mm: 3, kopien: [], ueberlauf: [],
+  motive: [], bogen, quer: false, rand_mm: EMPFOHLEN_MM, abstand_mm: EMPFOHLEN_MM, kopien: [], ueberlauf: [],
 });
 
 /** Der Bogen in der aktuellen Ausrichtung (quer = Breite und Höhe vertauscht). */

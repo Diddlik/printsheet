@@ -32,12 +32,14 @@ def create_app() -> FastAPI:
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "gpu": gpu}
+        # Erkannt ist nicht gleich nutzbar: Sobald das Modell geladen ist, zählt das Gerät, auf dem es läuft.
+        return {"ok": True, "gpu": freistellung.geraet or gpu}
 
     app.include_router(listen.router)
     app.include_router(layout.router)
     app.include_router(export.router)
     fotos.einbinden(app)
+    freistellung.vorladen()
     freistellung.unfertige_einplanen(app.state.data_dir / "fotos")
     ausrichtung.einbinden(app)
 

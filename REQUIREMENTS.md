@@ -29,7 +29,7 @@ Siehe [GLOSSARY.md](GLOSSARY.md).
    - Die Maske der Vorlage (Kreis, Pass-Rahmen) liegt live über dem Bild
    - Hilfslinien für Passfotos: Bereich für die Kopfhöhe, Augenlinie, Mitte
 6. **Startausschnitt automatisch**: Das Gesicht wird erkannt und der Ausschnitt nach der Ausrichtungsregel der Vorlage gesetzt. Danach kann man ihn von Hand anpassen.
-7. **Layout**: Anzahl pro Bogen ist automatisch (so viele wie passen) oder fest (z. B. 2×). Rand und Abstand zwischen den Kopien sind mindestens 3 mm (einstellbar), der Rest wird gleichmäßig verteilt. Auf einem Bogen können verschiedene Fotos und Vorlagen liegen.
+7. **Layout**: Anzahl pro Bogen ist automatisch (so viele wie passen) oder fest (z. B. 2×). Rand und Abstand zwischen den Kopien sind standardmäßig 3 mm (einstellbar), der Rest wird gleichmäßig verteilt. Weniger ist erlaubt, dann zeigt die App eine Warnung (z. B. zwei Kreise Ø 75 mm auf 10×15 ohne Rand und Abstand). Auf einem Bogen können verschiedene Fotos und Vorlagen liegen.
 8. **Export**
    - Bogen: JPG (Qualität 100, ohne Chroma-Subsampling) oder PDF mit exakten Maßen in mm
    - Motiv einzeln: PNG, auch mit transparentem Hintergrund
@@ -117,7 +117,7 @@ Ablauf: Der Editor schickt nur die Parameter des Ausschnitts (Mittelpunkt, Zoom,
 | Seitenaufbau | Ein Arbeitsbereich: Bogen-Live-Vorschau in der Mitte, Fotos und Motive daneben bzw. unten am Handy. Der Editor öffnet sich als Overlay (am Handy über den ganzen Bildschirm). Der Export-Knopf ist immer sichtbar. |
 | Start | Große Upload-Fläche (Ziehen bzw. Kamera/Galerie), Bogen 10×15 hochkant. Nach dem Upload kommt sofort ein Motiv mit der zuletzt genutzten Vorlage. |
 | Startausschnitt | Jede Vorlage hat eine Ausrichtungsregel (Pass DE biometrisch, Bewerbung Kopf und Schultern, sonst Gesicht mittig mit Platz für Haare bzw. Mütze) |
-| Abstände | Rand mindestens 3 mm, zwischen den Kopien mindestens 3 mm, der Rest wird gleichmäßig verteilt. Beides einstellbar. |
+| Abstände | Rand und Abstand zwischen den Kopien standardmäßig 3 mm, der Rest wird gleichmäßig verteilt. Beides einstellbar; unter 3 mm mit Warnung. |
 | Schnitthilfen | Hellgraue Schnittlinie (0,25 mm) standardmäßig an, Schnittmarken standardmäßig aus |
 | Export | Bogen als JPG oder als PDF mit exakten Maßen in mm. „Motiv einzeln exportieren“ als PNG (nur dort gibt es den Hintergrund transparent). |
 | Gemeinsame Listen | Eigene Vorlagen und Bögen können von allen Geräten geändert und gelöscht werden (mit Rückfrage). Die mitgelieferten sind geschützt. |

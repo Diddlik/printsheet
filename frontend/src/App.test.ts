@@ -126,6 +126,33 @@ test('Überlauf: rote Kopien neben dem Bogen, Export gesperrt, Knöpfe zum Löse
   expect(within(hinweis).getByRole('button', { name: 'Bogen drehen' })).toBeTruthy();
 });
 
+test('Überlauf: ohne Rand und Abstand platzieren, mit Warnung und Weg zurück zu 3 mm', async () => {
+  platz = 1;
+  render(App);
+  const motive = await hochladen();
+  await screen.findAllByRole('button', { name: /^Kopie/ });
+  await fireEvent.click(within(motive).getByRole('button', { name: 'Anzahl erhöhen' }));
+  expect(screen.queryByText(/Rand oder Abstand unter 3 mm/)).toBeNull();
+
+  await fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Ohne Rand und Abstand' }));
+  await vi.waitFor(() => expect(layoutAnfragen.at(-1)).toMatchObject({ rand_mm: 0, abstand_mm: 0 }));
+  const warnung = (await screen.findByText('Rand oder Abstand unter 3 mm.')).closest('[role="status"]') as HTMLElement;
+
+  await fireEvent.click(within(warnung).getByRole('button', { name: 'Wieder 3 mm' }));
+  await vi.waitFor(() => expect(layoutAnfragen.at(-1)).toMatchObject({ rand_mm: 3, abstand_mm: 3 }));
+  await vi.waitFor(() => expect(screen.queryByText(/Rand oder Abstand unter 3 mm/)).toBeNull());
+});
+
+test('Ablegen auf der Upload-Fläche lädt jede Datei nur einmal hoch', async () => {
+  const gesendet = vi.spyOn(FakeXhr.prototype, 'send');
+  render(App);
+  const flaeche = screen.getByRole('group', { name: 'Fotos hochladen' });
+  const datei = new File(['x'], 'oma.jpg', { type: 'image/jpeg' });
+  await fireEvent.drop(flaeche, { dataTransfer: { files: [datei] } });
+  await screen.findAllByRole('button', { name: /^Kopie/ });
+  expect(gesendet).toHaveBeenCalledTimes(1);
+});
+
 test('„Neu“ führt zurück zum Start', async () => {
   render(App);
   await hochladen();

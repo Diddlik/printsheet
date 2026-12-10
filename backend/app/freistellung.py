@@ -64,18 +64,26 @@ class BiRefNet:
             raise FileNotFoundError(f"Freistellungs-Modell fehlt: {pfad}")
         import onnxruntime as ort
 
+        # Ohne Speicher-Arena: Mit Arena belegt BiRefNet auf der CPU über 20 GB, ohne rund 7,5 GB, gleich schnell.
+        optionen = ort.SessionOptions()
+        optionen.enable_cpu_mem_arena = False
+        optionen.enable_mem_pattern = False
         cpu = ["CPUExecutionProvider"]
         try:
             if "OpenVINOExecutionProvider" not in ort.get_available_providers():
                 raise RuntimeError("OpenVINO-Provider nicht verfügbar")
             self.session = ort.InferenceSession(
                 pfad,
+                sess_options=optionen,
                 providers=["OpenVINOExecutionProvider", *cpu],
                 provider_options=[{"device_type": "GPU"}, {}],
             )
+            self.geraet = "GPU"
         except Exception:
+            # z. B. UHD 630: das GPU-Plugin hat keinen Kernel für BiRefNets GatherND
             log.warning("OpenVINO/GPU nicht nutzbar, Freistellung läuft auf der CPU", exc_info=True)
-            self.session = ort.InferenceSession(pfad, providers=cpu)
+            self.session = ort.InferenceSession(pfad, sess_options=optionen, providers=cpu)
+            self.geraet = "CPU"
         self.eingabe = self.session.get_inputs()[0].name
 
     def __call__(self, bild: Image.Image) -> Image.Image:
@@ -83,12 +91,21 @@ class BiRefNet:
         return auswerten(logits, bild.size)
 
 
+geraet: str | None = None
+"""'GPU' oder 'CPU', sobald das Modell geladen ist: das Gerät, auf dem die Freistellung wirklich läuft."""
+
+
+def _modell_laden() -> None:
+    global modell, geraet
+    if modell is None:
+        modell = BiRefNet(MODELL_PFAD)
+        geraet = modell.geraet
+
+
 def _freistellen(foto: fotos.Foto) -> None:
-    global modell
     try:
         foto.aktualisieren(freistellung="laeuft")
-        if modell is None:
-            modell = BiRefNet(MODELL_PFAD)
+        _modell_laden()
         with Image.open(foto.arbeitskopie) as bild:
             freigestellt = modell(bild.convert("RGB")).convert("L")
         freigestellt.save(foto.ordner / "freistellung.png")
@@ -103,13 +120,19 @@ def _freistellen(foto: fotos.Foto) -> None:
 def _abarbeiten() -> None:
     while True:
         foto = _warteschlange.get()
+        if foto is None:  # von `vorladen`
+            try:
+                _modell_laden()
+            except Exception:
+                log.exception("Freistellungs-Modell nicht ladbar")
+            continue
         try:
             _freistellen(foto)
         except Exception:  # z. B. Ordner inzwischen aufgeräumt: Worker muss weiterlaufen
             log.exception("Freistellung: Status für Foto %s nicht speicherbar", foto.id)
 
 
-def einplanen(foto: fotos.Foto) -> None:
+def einplanen(foto: fotos.Foto | None) -> None:
     """Hook für `fotos.nach_upload`: stellt das Foto in die Warteschlange und kehrt sofort zurück."""
     global _worker
     with _worker_lock:
@@ -120,6 +143,12 @@ def einplanen(foto: fotos.Foto) -> None:
 
 
 fotos.nach_upload.append(einplanen)
+
+
+def vorladen() -> None:
+    """Beim Start: Modell im Worker laden, damit die erste Freistellung nicht wartet und `geraet` stimmt."""
+    if modell is None and os.path.isfile(MODELL_PFAD):
+        einplanen(None)
 
 
 def unfertige_einplanen(fotos_dir: Path) -> None:

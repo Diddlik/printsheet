@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createApi } from './lib/api';
-  import { createSitzung, type Sitzung } from './lib/sitzung';
+  import { createSitzung, EMPFOHLEN_MM, type Sitzung } from './lib/sitzung';
   import BogenEinstellungen from './lib/BogenEinstellungen.svelte';
   import BogenVorschau from './lib/BogenVorschau.svelte';
   import Editor from './lib/Editor.svelte';
@@ -29,6 +29,7 @@
   let verwaltung = $state(false);
   const start = $derived(!z.fotos.length && !z.motive.length);
   const ueberzaehlig = $derived(z.ueberlauf.reduce((s, u) => s + u.anzahl, 0));
+  const abstaendeKnapp = $derived(z.rand_mm < EMPFOHLEN_MM || z.abstand_mm < EMPFOHLEN_MM);
   const exportGesperrt = $derived(!z.motive.length || ueberzaehlig > 0 || !z.kopien.length);
   const groessererBogenMoeglich = $derived(
     !!z.bogen && z.boegen.some((b) => b.breite_mm * b.hoehe_mm > z.bogen!.breite_mm * z.bogen!.hoehe_mm),
@@ -92,17 +93,33 @@
   {:else}
     <main class="arbeitsbereich">
       <div class="buehne">
-        {#if ueberzaehlig}
-          <div class="ueberlauf" role="alert">
-            <p id="ueberlauf-text">
-              <strong>{ueberzaehlig === 1 ? '1 Kopie passt' : `${ueberzaehlig} Kopien passen`} nicht auf den Bogen.</strong>
-              Export ist gesperrt, bis das gelöst ist.
-            </p>
-            <div class="loesungen">
-              <button onclick={sitzung.ueberlaufVerringern}>Anzahl verringern</button>
-              <button onclick={sitzung.groessererBogen} disabled={!groessererBogenMoeglich}>Größerer Bogen</button>
-              <button onclick={sitzung.drehen}><Symbol name="drehen" />Bogen drehen</button>
+        {#if ueberzaehlig || abstaendeKnapp}
+          <div class="meldungen">
+          {#if ueberzaehlig}
+            <div class="ueberlauf" role="alert">
+              <p id="ueberlauf-text">
+                <strong>{ueberzaehlig === 1 ? '1 Kopie passt' : `${ueberzaehlig} Kopien passen`} nicht auf den Bogen.</strong>
+                Export ist gesperrt, bis das gelöst ist.
+              </p>
+              <div class="loesungen">
+                <button onclick={sitzung.ueberlaufVerringern}>Anzahl verringern</button>
+                <button onclick={sitzung.groessererBogen} disabled={!groessererBogenMoeglich}>Größerer Bogen</button>
+                <button onclick={sitzung.drehen}><Symbol name="drehen" />Bogen drehen</button>
+                {#if z.rand_mm > 0 || z.abstand_mm > 0}
+                  <button onclick={() => sitzung.abstaende(0, 0)}>Ohne Rand und Abstand</button>
+                {/if}
+              </div>
             </div>
+          {/if}
+          {#if abstaendeKnapp}
+            <div class="knapp" role="status">
+              <p>
+                <strong>Rand oder Abstand unter {EMPFOHLEN_MM} mm.</strong>
+                Der Drucker schneidet am Rand womöglich etwas ab, eng liegende Kopien lassen sich schwerer ausschneiden.
+              </p>
+              <button onclick={() => sitzung.abstaende(EMPFOHLEN_MM, EMPFOHLEN_MM)}>Wieder {EMPFOHLEN_MM} mm</button>
+            </div>
+          {/if}
           </div>
         {/if}
         {#if z.bogen}
@@ -195,8 +212,8 @@
     overflow-y: auto;
     min-height: 0;
   }
+  .meldungen { grid-row: 1; display: grid; gap: 8px; }
   .ueberlauf {
-    grid-row: 1;
     display: grid;
     gap: 10px;
     padding: 12px 14px;
@@ -207,6 +224,17 @@
   }
   .ueberlauf p { color: var(--text); }
   .ueberlauf strong { color: var(--warn); }
+  .knapp {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--linie);
+    background: var(--flaeche);
+  }
+  .knapp p { flex: 1 1 280px; }
   .loesungen { display: flex; flex-wrap: wrap; gap: 8px; }
 
   @media (max-width: 860px) {
