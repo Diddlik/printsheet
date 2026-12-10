@@ -1,0 +1,76 @@
+:root {
+  --grund: #f5f3ee;
+  --flaeche: #fbfaf7;
+  --karte: #ffffff;
+  --linie: #e4e0d7;
+  --linie-stark: #cfc9bc;
+  --text: #1e1c19;
+  --text-leise: #6b665c;
+  --akzent: #2e5e5a;
+  --akzent-hell: #e3eeec;
+  --akzent-text: #ffffff;
+  --warn: #b3261e;
+  --warn-hell: #fbeae8;
+  --ok: #2f7a4b;
+  --radius: 12px;
+  --radius-klein: 8px;
+  --schatten: 0 1px 2px rgb(30 28 25 / 6%), 0 8px 24px rgb(30 28 25 / 6%);
+  --fokus: 0 0 0 3px rgb(46 94 90 / 35%);
+  --ziel: 44px;
+
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--grund);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'tnum' 1;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100dvh; }
+h1, h2, h3, p { margin: 0; }
+
+button, select, input { font: inherit; color: inherit; }
+
+button {
+  min-height: var(--ziel);
+  padding: 0 16px;
+  border: 1px solid var(--linie-stark);
+  border-radius: var(--radius-klein);
+  background: var(--karte);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 120ms, border-color 120ms, box-shadow 120ms;
+  touch-action: manipulation;
+}
+button:hover:not(:disabled) { background: var(--flaeche); border-color: var(--text-leise); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primaer { background: var(--akzent); border-color: var(--akzent); color: var(--akzent-text); font-weight: 600; }
+button.primaer:hover:not(:disabled) { background: #244c49; border-color: #244c49; }
+button.leise { border-color: transparent; background: transparent; }
+button.leise:hover:not(:disabled) { background: rgb(30 28 25 / 5%); border-color: transparent; }
+button.symbol { width: var(--ziel); padding: 0; }
+
+select, input[type='number'] {
+  min-height: var(--ziel);
+  padding: 0 10px;
+  border: 1px solid var(--linie-stark);
+  border-radius: var(--radius-klein);
+  background: var(--karte);
+}
+select:disabled { opacity: 0.55; }
+
+:focus-visible { outline: none; box-shadow: var(--fokus); }
+
+.unsichtbar {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

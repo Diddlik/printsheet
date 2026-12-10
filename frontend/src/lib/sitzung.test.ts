@@ -257,3 +257,14 @@ test('Einstiegspunkte für Editor und Export', async () => {
   expect(get(s.exportDialog)).toBe(true);
   expect(s.exportDaten()).toEqual({ bogen: b10x15, motive: get(s).motive, kopien: get(s).kopien });
 });
+
+test('aus einem vorhandenen Foto entsteht ein weiteres Motiv', async () => {
+  const s = await bereit();
+  await s.hochladen([datei()]);
+  await s.motivAusFoto('f1');
+  const z = get(s);
+  expect(z.motive.map((m) => m.foto_id)).toEqual(['f1', 'f1']);
+  expect(z.motive[1].anzahl).toBe(1);
+  // das erste Motiv hat den Bogen gefüllt, also läuft das neue über
+  expect(z.ueberlauf).toEqual([{ motiv_id: z.motive[1].id, anzahl: 1 }]);
+});

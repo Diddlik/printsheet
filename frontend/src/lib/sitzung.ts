@@ -191,6 +191,11 @@ export function createSitzung(api: Api, speicher: Storage) {
     return anordnen();
   }
 
+  function bogenWaehlen(bogen: Bogen) {
+    schritt((z) => ({ ...z, bogen }));
+    return anordnen();
+  }
+
   const editorMotiv = writable<string | null>(null);
   const exportDialog = writable(false);
 
@@ -222,6 +227,11 @@ export function createSitzung(api: Api, speicher: Storage) {
       return bilder.get(k)!;
     },
 
+    /** Weiteres Motiv aus einem schon hochgeladenen Foto (zuletzt genutzte Vorlage). */
+    async motivAusFoto(fotoId: string) {
+      const foto = fotos.find((f) => f.id === fotoId);
+      if (foto) await motivAnlegen(foto);
+    },
     motivAnzahl: (motivId: string, anzahl: number) =>
       motiveAendern((ms) => ms.map((m) => (m.id === motivId ? { ...m, anzahl: Math.max(1, Math.round(anzahl)) } : m))),
     async motivVorlage(motivId: string, vorlage: Vorlage) {
@@ -240,10 +250,7 @@ export function createSitzung(api: Api, speicher: Storage) {
       motiveAendern((ms) => ms.flatMap((m) => (m.id === motivId ? [m, { ...structuredClone(m), id: crypto.randomUUID() }] : [m]))),
     loeschen: (motivId: string) => motiveAendern((ms) => ms.filter((m) => m.id !== motivId)),
 
-    bogenWaehlen(bogen: Bogen) {
-      schritt((z) => ({ ...z, bogen }));
-      return anordnen();
-    },
+    bogenWaehlen,
     drehen() {
       schritt((z) => ({ ...z, quer: !z.quer }));
       return anordnen();
@@ -271,7 +278,7 @@ export function createSitzung(api: Api, speicher: Storage) {
       const flaeche = (b: Bogen) => b.breite_mm * b.hoehe_mm;
       const jetzt = zustand.bogen ? flaeche(zustand.bogen) : 0;
       const naechster = [...boegen].sort((a, b) => flaeche(a) - flaeche(b)).find((b) => flaeche(b) > jetzt);
-      return naechster ? this.bogenWaehlen(naechster) : Promise.resolve();
+      return naechster ? bogenWaehlen(naechster) : Promise.resolve();
     },
 
     zurueck() {
