@@ -17,7 +17,7 @@ from PIL import Image, ImageChops, ImageDraw
 from pydantic import BaseModel, Field
 
 from app.domain import Ausschnitt, Bogen, Vorlage
-from app.hintergrund import hintergrund_anwenden
+from app.freistellung import hintergrund_anwenden
 
 MAX_DPI = 1200
 MIN_DPI = 300
@@ -30,7 +30,8 @@ router = APIRouter(prefix="/api/export")
 class Hintergrund(BaseModel):
     art: Literal["original", "farbe", "transparent", "unscharf"] = "original"
     farbe: str = "#ffffff"
-    staerke: float = 0
+    staerke: float = Field(default=1.0, ge=0)
+    """Radius der Unschärfe in mm auf dem Motiv (nicht Pixel), damit sie bei jeder Auflösung gleich aussieht."""
 
 
 class Motiv(BaseModel):
@@ -121,14 +122,15 @@ def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
     nativ = (_px(v.breite_mm, a.skala * 25.4), _px(v.hoehe_mm, a.skala * 25.4))
     with Image.open(ordner / "arbeitskopie.png") as foto:
         rgb = _ausschnitt(foto.convert("RGB"), a, nativ, "white")
+    hg = motiv.hintergrund
     maske = None
-    if (ordner / "maske.png").is_file():
-        with Image.open(ordner / "maske.png") as m:
+    if hg.art != "original":
+        if not (ordner / "freistellung.png").is_file():
+            raise HTTPException(409, f"Freistellung für Foto {motiv.foto_id} ist noch nicht fertig")
+        with Image.open(ordner / "freistellung.png") as m:
             maske = _ausschnitt(m.convert("L"), a, nativ, 0)
-    try:
-        bild = hintergrund_anwenden(rgb, maske, motiv.hintergrund)
-    except NotImplementedError as e:
-        raise HTTPException(501, str(e))
+    # staerke ist mm auf dem Motiv, hintergrund_anwenden erwartet Pixel des übergebenen Bildes
+    bild = hintergrund_anwenden(rgb, maske, {"art": hg.art, "farbe": hg.farbe, "staerke": hg.staerke * a.skala})
     groesse = (_px(v.breite_mm, dpi), _px(v.hoehe_mm, dpi))
     if bild.size != groesse:
         bild = bild.resize(groesse, Image.Resampling.LANCZOS)

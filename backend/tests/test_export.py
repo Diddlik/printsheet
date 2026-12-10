@@ -223,6 +223,68 @@ def test_pdf_hat_seitengroesse_exakt_in_mm_und_bild_ohne_neuberechnung(client):
     assert b"/Width 2026" in pdf and b"/Height 3000" in pdf
 
 
+def freistellung_setzen(tmp_path, foto_id, maske):
+    maske.save(tmp_path / "fotos" / SITZUNG / foto_id / "freistellung.png")
+
+
+def linke_haelfte_person():
+    maske = Image.new("L", (1000, 800), 0)
+    maske.paste(255, (0, 0, 500, 800))
+    return maske
+
+
+def test_transparenter_hintergrund_im_motiv_png(client, tmp_path):
+    foto_id = hochladen(client, halbe_halbe())
+    freistellung_setzen(tmp_path, foto_id, linke_haelfte_person())
+
+    bild = motiv_png(client, motiv(foto_id, hintergrund={"art": "transparent"}))
+
+    assert bild.getpixel((50, 80)) == (255, 0, 0, 255)
+    assert bild.getpixel((150, 80))[3] == 0
+
+
+def test_transparent_wird_auf_dem_bogen_weiss(client, tmp_path):
+    foto_id = hochladen(client, halbe_halbe())
+    freistellung_setzen(tmp_path, foto_id, linke_haelfte_person())
+    m = motiv(foto_id, hintergrund={"art": "transparent"})
+
+    bild = Image.open(io.BytesIO(export(client, [m], [("m1", 10, 20)]).content))
+
+    assert nah(bild.getpixel((250, 480)), ROT)
+    assert nah(bild.getpixel((350, 480)), WEISS)
+
+
+def test_farbe_ersetzt_hintergrund(client, tmp_path):
+    foto_id = hochladen(client, halbe_halbe())
+    freistellung_setzen(tmp_path, foto_id, linke_haelfte_person())
+
+    bild = motiv_png(client, motiv(foto_id, hintergrund={"art": "farbe", "farbe": "#00ff00"}))
+
+    assert bild.getpixel((50, 80)) == (255, 0, 0, 255)
+    assert bild.getpixel((150, 80)) == (0, 255, 0, 255)
+
+
+def test_unschaerfe_staerke_ist_in_mm_unabhaengig_von_der_aufloesung(client, tmp_path):
+    foto_id = hochladen(client, halbe_halbe())
+    freistellung_setzen(tmp_path, foto_id, Image.new("L", (1000, 800), 0))  # alles Hintergrund
+    hg = {"art": "unscharf", "staerke": 1}  # 1 mm
+
+    grob = motiv_png(client, motiv(foto_id, skala=20, hintergrund=hg))  # Kante bei x = 100
+    fein = motiv_png(client, motiv(foto_id, skala=40, hintergrund=hg))  # Kante bei x = 200
+
+    # 0,5 mm rechts der Kante: deutlich gemischt und bei beiden Auflösungen gleich
+    assert 30 < grob.getpixel((110, 80))[0] < 225
+    assert nah(grob.getpixel((110, 80)), fein.getpixel((220, 160)), 12)
+
+
+def test_ohne_fertige_freistellung_nur_original(client):
+    m = motiv(hochladen(client, flaeche("red")), hintergrund={"art": "transparent"})
+
+    antwort = client.post("/api/export/motiv", json={"motiv": m}, headers=H)
+
+    assert antwort.status_code == 409
+
+
 def test_unbekanntes_motiv_in_kopien_ist_fehler(client):
     m = motiv(hochladen(client, flaeche("red")))
 

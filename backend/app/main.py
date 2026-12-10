@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import export, fotos, listen
+from app import export, fotos, freistellung, layout, listen  # noqa: F401  freistellung registriert sich an fotos.nach_upload
 
 STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -34,6 +34,7 @@ def create_app() -> FastAPI:
         return {"ok": True, "gpu": gpu}
 
     app.include_router(listen.router)
+    app.include_router(layout.router)
     app.include_router(export.router)
     fotos.einbinden(app)
 
