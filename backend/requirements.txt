@@ -3,3 +3,5 @@ uvicorn[standard]==0.34.*
 Pillow==11.*
 onnxruntime-openvino==1.22.0; sys_platform == "linux"
 openvino==2025.1.0; sys_platform == "linux"
+pillow-heif==1.*
+python-multipart==0.0.*
