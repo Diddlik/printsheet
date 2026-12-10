@@ -128,6 +128,8 @@ def hintergrund_anwenden(rgb: Image.Image, freistellung: Image.Image | None, hin
     art = hintergrund.art
     if art == "original":
         return rgb.convert("RGBA")
+    if hintergrund.kante_mm > 0:
+        freistellung = freistellung.filter(ImageFilter.GaussianBlur(hintergrund.kante_mm * skala))
     if art == "transparent":
         ergebnis = rgb.convert("RGBA")
         ergebnis.putalpha(freistellung)

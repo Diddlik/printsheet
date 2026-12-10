@@ -41,7 +41,7 @@ def test_original_laesst_bild_unveraendert():
 def test_farbe_ersetzt_hintergrund():
     rgb, freistellung = person_links()
 
-    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="farbe", farbe="#00ff00"), skala=1)
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="farbe", farbe="#00ff00", kante_mm=0), skala=1)
 
     assert pixel(ergebnis) == [(*ROT, 255)] * 2 + [(0, 255, 0, 255)] * 2
 
@@ -49,7 +49,7 @@ def test_farbe_ersetzt_hintergrund():
 def test_transparent_macht_hintergrund_durchsichtig():
     rgb, freistellung = person_links()
 
-    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="transparent"), skala=1)
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="transparent", kante_mm=0), skala=1)
 
     assert [p[3] for p in pixel(ergebnis)] == [255, 255, 0, 0]
     assert pixel(ergebnis)[:2] == [(*ROT, 255)] * 2
@@ -62,12 +62,33 @@ def test_unscharf_weicht_nur_den_hintergrund_auf():
     freistellung = Image.new("L", (21, 1), 0)
     freistellung.putpixel((0, 0), 255)
 
-    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="unscharf", staerke=3), skala=1)
+    ergebnis = hintergrund_anwenden(rgb, freistellung, Hintergrund(art="unscharf", staerke=3, kante_mm=0), skala=1)
 
     assert ergebnis.getpixel((0, 0)) == (0, 255, 0, 255)
     rot, _, blau, alpha = ergebnis.getpixel((10, 0))
     assert 0 < rot < 255 and blau > 0 and alpha == 255
     assert ergebnis.getpixel((11, 0))[0] > 0
+
+
+def test_kante_macht_den_rand_der_freistellung_weich_in_mm():
+    rgb = Image.new("RGB", (20, 1), BLAU)
+    rgb.paste(ROT, (0, 0, 10, 1))
+    freistellung = Image.new("L", (20, 1), 0)
+    freistellung.paste(255, (0, 0, 10, 1))
+    hg = Hintergrund(art="farbe", farbe="#00ff00", kante_mm=1)
+
+    hart = hintergrund_anwenden(rgb, freistellung, hg.model_copy(update={"kante_mm": 0}), skala=2)
+    weich = hintergrund_anwenden(rgb, freistellung, hg, skala=2)
+
+    assert [p[:3] for p in pixel(hart)[9:11]] == [ROT, (0, 255, 0)]
+    _, gruen_links, _, _ = weich.getpixel((9, 0))  # Person bekommt etwas vom neuen Hintergrund
+    _, gruen_rechts, blau_rechts, _ = weich.getpixel((10, 0))  # alter Hintergrund scheint etwas durch
+    assert 0 < gruen_links < 255 and 0 < blau_rechts and gruen_rechts < 255
+    assert weich.getpixel((0, 0))[:3] == ROT and weich.getpixel((19, 0))[:3] == (0, 255, 0)
+
+
+def test_kante_ist_standardmaessig_0_3_mm():
+    assert Hintergrund().kante_mm == 0.3
 
 
 def test_unbekannte_art_gibt_fehler():

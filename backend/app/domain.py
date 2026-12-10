@@ -52,6 +52,8 @@ class Hintergrund(BaseModel):
     farbe: str = "#ffffff"
     staerke: float = Field(default=1.0, ge=0)
     """Radius der Unschärfe in mm auf dem Motiv (nicht Pixel), damit sie bei jeder Auflösung gleich aussieht."""
+    kante_mm: float = Field(default=0.3, ge=0)
+    """Weicher Rand der Freistellung in mm auf dem Motiv (Kanten nachbessern), wie `staerke` umgerechnet."""
 
 
 class Motiv(BaseModel):
