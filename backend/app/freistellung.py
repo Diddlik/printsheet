@@ -13,6 +13,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageFilter
 
 from app import fotos
@@ -31,22 +32,32 @@ _worker_lock = threading.Lock()
 _worker: threading.Thread | None = None
 
 
+BIREFNET_GROESSE = (1024, 1024)
+BIREFNET_MEAN = (0.485, 0.456, 0.406)
+BIREFNET_STD = (0.229, 0.224, 0.225)
+
+
+def vorbereiten(bild: Image.Image) -> np.ndarray:
+    """Eingabe für BiRefNet wie rembg (`sessions/base.py::normalize`): RGB, mit LANCZOS auf 1024×1024 skaliert
+    (ohne Seitenverhältnis), Pixel geteilt durch das Maximum des Bildes (nicht fest 255), dann je Kanal
+    (x - mean) / std. Tensor float32, NCHW (1, 3, 1024, 1024)."""
+    pixel = np.asarray(bild.convert("RGB").resize(BIREFNET_GROESSE, Image.Resampling.LANCZOS), dtype=np.float32)
+    pixel = pixel / max(pixel.max(), 1e-6)
+    return ((pixel - BIREFNET_MEAN) / BIREFNET_STD).transpose(2, 0, 1)[np.newaxis].astype(np.float32)
+
+
+def auswerten(logits: np.ndarray, groesse: tuple[int, int]) -> Image.Image:
+    """Ausgabe von BiRefNet wie rembg (`sessions/birefnet_general.py::predict`): Logits (1024×1024) → Sigmoid
+    → Min-Max auf 0..1 → uint8 → mit LANCZOS zurück auf `groesse`. Ergebnis: Freistellung, Modus L."""
+    pred = 1 / (1 + np.exp(-logits))
+    pred = (pred - pred.min()) / max(pred.max() - pred.min(), 1e-6)
+    return Image.fromarray((pred * 255).astype(np.uint8), mode="L").resize(groesse, Image.Resampling.LANCZOS)
+
+
 class BiRefNet:
     """BiRefNet-portrait als ONNX (rembg-Modell `birefnet-portrait`,
     https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-portrait-epoch_150.onnx).
-
-    Vor- und Nachverarbeitung wie in rembg (`sessions/base.py::normalize`,
-    `sessions/birefnet_general.py::predict`):
-    - Eingabe: RGB, mit LANCZOS auf 1024×1024 skaliert (ohne Seitenverhältnis), Pixel geteilt
-      durch das Maximum des Bildes (nicht fest 255), dann je Kanal (x - mean) / std mit
-      mean = (0.485, 0.456, 0.406), std = (0.229, 0.224, 0.225). Tensor float32, NCHW (1, 3, 1024, 1024).
-    - Ausgabe: erstes Output, Kanal 0, also (1, 1024, 1024) Logits → Sigmoid → Min-Max auf 0..1
-      → uint8 → mit LANCZOS zurück auf die Originalgröße.
-    """
-
-    GROESSE = (1024, 1024)
-    MEAN = (0.485, 0.456, 0.406)
-    STD = (0.229, 0.224, 0.225)
+    Vor- und Nachverarbeitung in `vorbereiten` und `auswerten`; Ausgabe ist das erste Output, Kanal 0."""
 
     def __init__(self, pfad: str):
         if not os.path.isfile(pfad):
@@ -68,16 +79,8 @@ class BiRefNet:
         self.eingabe = self.session.get_inputs()[0].name
 
     def __call__(self, bild: Image.Image) -> Image.Image:
-        import numpy as np
-
-        pixel = np.asarray(bild.convert("RGB").resize(self.GROESSE, Image.Resampling.LANCZOS), dtype=np.float32)
-        pixel = pixel / max(pixel.max(), 1e-6)
-        tensor = ((pixel - self.MEAN) / self.STD).transpose(2, 0, 1)[np.newaxis].astype(np.float32)
-        logits = self.session.run(None, {self.eingabe: tensor})[0][0, 0]
-        pred = 1 / (1 + np.exp(-logits))
-        pred = (pred - pred.min()) / max(pred.max() - pred.min(), 1e-6)
-        freigestellt = Image.fromarray((pred * 255).astype(np.uint8), mode="L")
-        return freigestellt.resize(bild.size, Image.Resampling.LANCZOS)
+        logits = self.session.run(None, {self.eingabe: vorbereiten(bild)})[0][0, 0]
+        return auswerten(logits, bild.size)
 
 
 def _freistellen(foto: fotos.Foto) -> None:

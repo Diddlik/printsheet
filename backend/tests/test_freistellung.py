@@ -3,6 +3,7 @@ import threading
 import time
 import uuid
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -96,6 +97,37 @@ def test_unbekannte_art_gibt_fehler():
 
     with pytest.raises(ValueError):
         hintergrund_anwenden(rgb, freistellung, Hintergrund.model_construct(art="bild"), skala=1)
+
+
+# --- BiRefNet: Vor- und Nachverarbeitung ----------------------------------------
+
+
+def test_vorbereiten_skaliert_auf_1024_teilt_durch_maximum_und_normalisiert():
+    bild = Image.new("RGB", (300, 200), (100, 100, 100))  # Maximum 100 → alle Pixel 1.0
+
+    tensor = freistellung.vorbereiten(bild)
+
+    assert tensor.shape == (1, 3, 1024, 1024) and tensor.dtype == np.float32
+    erwartet = [(1 - 0.485) / 0.229, (1 - 0.456) / 0.224, (1 - 0.406) / 0.225]
+    assert tensor[0, :, 500, 500] == pytest.approx(erwartet, rel=1e-5)
+
+
+def test_auswerten_sigmoid_min_max_und_zurueck_auf_die_originalgroesse():
+    logits = np.full((1024, 1024), -10, dtype=np.float32)
+    logits[:, 512:] = 10  # rechte Hälfte Person
+    logits[0, 0] = -20  # Minimum → 0
+
+    ergebnis = freistellung.auswerten(logits, (40, 20))
+
+    assert (ergebnis.mode, ergebnis.size) == ("L", (40, 20))
+    assert ergebnis.getpixel((5, 10)) <= 1
+    assert ergebnis.getpixel((35, 10)) == 255
+
+
+def test_auswerten_bei_gleichen_logits_ohne_division_durch_null():
+    ergebnis = freistellung.auswerten(np.zeros((1024, 1024), dtype=np.float32), (4, 4))
+
+    assert ergebnis.getextrema() == (0, 0)
 
 
 # --- Warteschlange und API ----------------------------------------------------
