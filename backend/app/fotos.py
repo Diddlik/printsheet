@@ -26,6 +26,8 @@ from fastapi.responses import FileResponse
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
 
+from app.domain import Gesicht
+
 register_heif_opener()
 log = logging.getLogger(__name__)
 _speicher_lock = threading.Lock()
@@ -41,7 +43,7 @@ class Foto:
     breite_px: int
     hoehe_px: int
     vorschau_skala: float
-    gesicht: dict | None = None
+    gesicht: Gesicht | None = None
     freistellung: str = "wartet"
     ordner: Path = field(default=None, repr=False)
 

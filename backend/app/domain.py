@@ -1,6 +1,6 @@
-"""Vorlage, Bogen, Ausschnitt: reine Daten ohne I/O. Alle Maße in mm (siehe spec.md)."""
+"""Begriffe aus GLOSSARY.md als reine Daten ohne I/O. Alle Maße in mm (siehe spec.md)."""
 
-from typing import Literal
+from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -32,11 +32,69 @@ class Bogen(BaseModel):
     eingebaut: bool = False
 
 
+MM_PRO_ZOLL = 25.4
+
+
 class Ausschnitt(BaseModel):
     cx: float
     cy: float
     skala: float = Field(gt=0)
     winkel: float = 0
+
+    @property
+    def dpi(self) -> float:
+        """Echte Auflösung des Motivs."""
+        return self.skala * MM_PRO_ZOLL
+
+
+class Hintergrund(BaseModel):
+    art: Literal["original", "farbe", "transparent", "unscharf"] = "original"
+    farbe: str = "#ffffff"
+    staerke: float = Field(default=1.0, ge=0)
+    """Radius der Unschärfe in mm auf dem Motiv (nicht Pixel), damit sie bei jeder Auflösung gleich aussieht."""
+
+
+class Motiv(BaseModel):
+    id: str
+    foto_id: str
+    vorlage: Vorlage
+    ausschnitt: Ausschnitt
+    hintergrund: Hintergrund = Hintergrund()
+    anzahl: int = 1
+
+
+class Kopie(BaseModel):
+    motiv_id: str
+    x_mm: float
+    y_mm: float
+
+
+class LayoutMotiv(BaseModel):
+    """Der Teil eines Motivs, den das Layout braucht."""
+
+    id: str
+    vorlage: Vorlage
+    anzahl: int = Field(ge=0)
+
+
+class Ueberlauf(BaseModel):
+    motiv_id: str
+    anzahl: int
+
+
+class Layout(BaseModel):
+    kopien: list[Kopie]
+    ueberlauf: list[Ueberlauf]
+
+
+class Gesicht(TypedDict):
+    """In Pixeln des EXIF-gedrehten Originals."""
+
+    x: float
+    y: float
+    w: float
+    h: float
+    augen: list[list[float]]
 
 
 VORLAGEN = [

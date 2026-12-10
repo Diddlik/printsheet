@@ -1,17 +1,11 @@
-"""Automatische Anordnung der Kopien auf dem Bogen (Regal-Packen, ohne Drehen). Reine Funktion, alle Maße in mm."""
+"""Automatisches Layout der Kopien auf dem Bogen (Regal-Packen, ohne Drehen). Reine Funktion, alle Maße in mm."""
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.domain import Bogen, Vorlage
+from app.domain import Bogen, Kopie, Layout, LayoutMotiv, Ueberlauf
 
 router = APIRouter(prefix="/api")
-
-
-class LayoutMotiv(BaseModel):
-    id: str
-    vorlage: Vorlage
-    anzahl: int = Field(ge=0)
 
 
 class LayoutAnfrage(BaseModel):
@@ -31,7 +25,7 @@ def _verteilt(platz: float, rand: float, abstand: float, groessen: list[float]) 
     return anfaenge
 
 
-def anordnen(bogen: Bogen, motive: list[LayoutMotiv], rand_mm: float = 3, abstand_mm: float = 3) -> dict:
+def anordnen(bogen: Bogen, motive: list[LayoutMotiv], rand_mm: float, abstand_mm: float) -> Layout:
     breite = bogen.breite_mm - 2 * rand_mm
     hoehe = bogen.hoehe_mm - 2 * rand_mm
     kopien = sorted((m for m in motive for _ in range(m.anzahl)), key=lambda m: -m.vorlage.hoehe_mm)
@@ -57,14 +51,14 @@ def anordnen(bogen: Bogen, motive: list[LayoutMotiv], rand_mm: float = 3, abstan
         xs = _verteilt(bogen.breite_mm, rand_mm, abstand_mm, [k.vorlage.breite_mm for k in zeile])
         zeilenhoehe = zeile[0].vorlage.hoehe_mm
         for k, x in zip(zeile, xs):
-            ergebnis.append({"motiv_id": k.id, "x_mm": x, "y_mm": y + (zeilenhoehe - k.vorlage.hoehe_mm) / 2})
+            ergebnis.append(Kopie(motiv_id=k.id, x_mm=x, y_mm=y + (zeilenhoehe - k.vorlage.hoehe_mm) / 2))
 
-    return {
-        "kopien": ergebnis,
-        "ueberlauf": [{"motiv_id": i, "anzahl": n} for i, n in ueberlauf.items() if n],
-    }
+    return Layout(
+        kopien=ergebnis,
+        ueberlauf=[Ueberlauf(motiv_id=i, anzahl=n) for i, n in ueberlauf.items() if n],
+    )
 
 
 @router.post("/layout")
-def layout(anfrage: LayoutAnfrage) -> dict:
+def layout(anfrage: LayoutAnfrage) -> Layout:
     return anordnen(anfrage.bogen, anfrage.motive, anfrage.rand_mm, anfrage.abstand_mm)

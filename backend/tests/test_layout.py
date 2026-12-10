@@ -1,8 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain import BOEGEN, VORLAGEN
-from app.layout import LayoutMotiv, anordnen
+from app.domain import BOEGEN, VORLAGEN, LayoutMotiv
+from app.layout import anordnen
 from app.main import create_app
 
 BOGEN_10X15 = next(b for b in BOEGEN if b.id == "10x15")
@@ -10,7 +10,7 @@ KREIS_70 = next(v for v in VORLAGEN if v.id == "kreis_70")
 
 
 def test_zwei_kreise_auf_10x15_zentriert_und_vertikal_gleich_verteilt():
-    ergebnis = anordnen(BOGEN_10X15, [LayoutMotiv(id="m1", vorlage=KREIS_70, anzahl=2)], 3, 3)
+    ergebnis = anordnen(BOGEN_10X15, [LayoutMotiv(id="m1", vorlage=KREIS_70, anzahl=2)], 3, 3).model_dump()
 
     assert ergebnis["ueberlauf"] == []
     kopien = ergebnis["kopien"]
@@ -26,7 +26,7 @@ A4 = next(b for b in BOEGEN if b.id == "a4")
 
 
 def test_was_nicht_passt_kommt_in_den_ueberlauf():
-    ergebnis = anordnen(BOGEN_10X15, [LayoutMotiv(id="m1", vorlage=KREIS_70, anzahl=3)], 3, 3)
+    ergebnis = anordnen(BOGEN_10X15, [LayoutMotiv(id="m1", vorlage=KREIS_70, anzahl=3)], 3, 3).model_dump()
 
     assert len(ergebnis["kopien"]) == 2
     assert ergebnis["ueberlauf"] == [{"motiv_id": "m1", "anzahl": 1}]
@@ -38,7 +38,7 @@ def test_gemischte_vorlagen_in_regalen_nach_hoehe_teilweise_passend():
         LayoutMotiv(id="kreis", vorlage=KREIS_70, anzahl=1),
     ]
 
-    ergebnis = anordnen(BOGEN_10X15, motive, 3, 3)
+    ergebnis = anordnen(BOGEN_10X15, motive, 3, 3).model_dump()
 
     # Zeile 1: Kreis (70 hoch), Zeile 2: zwei Pässe; 2 Pässe passen nicht mehr
     assert [(k["motiv_id"], k["x_mm"], k["y_mm"]) for k in ergebnis["kopien"]] == [
@@ -55,7 +55,7 @@ def test_niedrigere_kopie_liegt_vertikal_mittig_in_der_zeile():
         LayoutMotiv(id="bew", vorlage=BEWERBUNG_40X60, anzahl=1),
     ]
 
-    ergebnis = anordnen(A4, motive, 3, 3)
+    ergebnis = anordnen(A4, motive, 3, 3).model_dump()
 
     assert ergebnis["kopien"] == [
         {"motiv_id": "bew", "x_mm": 45, "y_mm": 118.5},
@@ -65,7 +65,7 @@ def test_niedrigere_kopie_liegt_vertikal_mittig_in_der_zeile():
 
 
 def test_groesserer_rand_und_abstand_werden_eingehalten():
-    ergebnis = anordnen(BOGEN_10X15, [LayoutMotiv(id="m1", vorlage=KREIS_70, anzahl=2)], 10, 5)
+    ergebnis = anordnen(BOGEN_10X15, [LayoutMotiv(id="m1", vorlage=KREIS_70, anzahl=2)], 10, 5).model_dump()
 
     # 150 - 20 - 140 - 5 < 0: nur noch ein Kreis passt
     assert ergebnis["ueberlauf"] == [{"motiv_id": "m1", "anzahl": 1}]

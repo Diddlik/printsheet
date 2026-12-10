@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from PIL import Image, ImageChops, ImageDraw
 from pydantic import BaseModel, Field
 
-from app.domain import Ausschnitt, Bogen, Vorlage
+from app.domain import Ausschnitt, Bogen, Kopie, Motiv, Vorlage
 from app.freistellung import hintergrund_anwenden
 
 MAX_DPI = 1200
@@ -27,30 +27,8 @@ MASKE_MAX_PX = 8192
 router = APIRouter(prefix="/api/export")
 
 
-class Hintergrund(BaseModel):
-    art: Literal["original", "farbe", "transparent", "unscharf"] = "original"
-    farbe: str = "#ffffff"
-    staerke: float = Field(default=1.0, ge=0)
-    """Radius der Unschärfe in mm auf dem Motiv (nicht Pixel), damit sie bei jeder Auflösung gleich aussieht."""
-
-
-class Motiv(BaseModel):
-    id: str
-    foto_id: str
-    vorlage: Vorlage
-    ausschnitt: Ausschnitt
-    hintergrund: Hintergrund = Hintergrund()
-    anzahl: int = 1
-
-
 class MotivAnfrage(BaseModel):
     motiv: Motiv
-
-
-class Kopie(BaseModel):
-    motiv_id: str
-    x_mm: float
-    y_mm: float
 
 
 class Schnittlinie(BaseModel):
