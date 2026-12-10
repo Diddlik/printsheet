@@ -52,6 +52,9 @@
       { w: bogen.breite_mm, h: bogen.hoehe_mm }, { rand: z.rand_mm, abstand: z.abstand_mm, toleranz: 2.5 });
   }
 
+  // Kopien bleiben auf dem Bogen.
+  const klemmen = (wert: number, max: number) => Math.min(Math.max(0, wert), Math.max(0, max));
+
   function runter(e: PointerEvent, index: number) {
     if (e.button !== 0) return;
     const p = mm(e);
@@ -63,7 +66,9 @@
     if (!ziehen) return;
     const p = mm(e);
     if (!ziehen.bewegt && Math.hypot(p.x - ziehen.start.x, p.y - ziehen.start.y) < 1.5) return;
-    const neu = eingerastet(ziehen.index, p.x - ziehen.dx, p.y - ziehen.dy);
+    const v = motivVon(z.kopien[ziehen.index].motiv_id).vorlage;
+    const neu = eingerastet(ziehen.index,
+      klemmen(p.x - ziehen.dx, bogen.breite_mm - v.breite_mm), klemmen(p.y - ziehen.dy, bogen.hoehe_mm - v.hoehe_mm));
     ziehen = { ...ziehen, ...neu, bewegt: true };
   }
   function hoch() {
@@ -80,7 +85,8 @@
     const d = { ArrowLeft: [-schritt, 0], ArrowRight: [schritt, 0], ArrowUp: [0, -schritt], ArrowDown: [0, schritt] }[e.key];
     if (d) {
       e.preventDefault();
-      sitzung.kopieVerschieben(index, k.x_mm + d[0], k.y_mm + d[1]);
+      const v = motivVon(k.motiv_id).vorlage;
+      sitzung.kopieVerschieben(index, klemmen(k.x_mm + d[0], bogen.breite_mm - v.breite_mm), klemmen(k.y_mm + d[1], bogen.hoehe_mm - v.hoehe_mm));
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       sitzung.motivBearbeiten(k.motiv_id);
@@ -148,6 +154,8 @@
 
 <style>
   .bogen {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
     display: block;
@@ -158,8 +166,9 @@
   .randlinie {
     fill: none;
     stroke: #c9d8d6;
-    stroke-width: 0.3;
-    stroke-dasharray: 1.5 1.5;
+    stroke-width: 1;
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
   }
   .kopie {
     cursor: grab;

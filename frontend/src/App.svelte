@@ -118,9 +118,10 @@
 <style>
   .app {
     min-height: 100dvh;
-    display: grid;
-    grid-template-rows: auto auto 1fr;
+    display: flex;
+    flex-direction: column;
   }
+  main { flex: 1; min-height: 0; }
   header {
     position: sticky;
     top: 0;
@@ -156,6 +157,10 @@
     grid-template-columns: minmax(0, 1fr) 380px;
     min-height: 0;
   }
+  /* Am Desktop füllt der Arbeitsbereich genau das Fenster, nur die Seitenleiste scrollt. */
+  @media (min-width: 861px) {
+    .app:not(.start) { height: 100dvh; }
+  }
   .buehne {
     display: grid;
     grid-template-rows: auto 1fr;
@@ -166,8 +171,7 @@
   .vorschau {
     grid-row: 2;
     min-height: 0;
-    height: calc(100dvh - 140px);
-    display: grid;
+    position: relative;
   }
   aside {
     display: grid;
@@ -176,10 +180,8 @@
     padding: 20px;
     border-left: 1px solid var(--linie);
     background: var(--flaeche);
-    max-height: calc(100dvh - 65px);
     overflow-y: auto;
-    position: sticky;
-    top: 65px;
+    min-height: 0;
   }
   .ueberlauf {
     grid-row: 1;
@@ -198,7 +200,7 @@
   @media (max-width: 860px) {
     .arbeitsbereich { grid-template-columns: 1fr; }
     .vorschau { height: min(58dvh, 560px); }
-    aside { border-left: 0; border-top: 1px solid var(--linie); max-height: none; position: static; overflow: visible; padding: 16px 12px 32px; }
+    aside { border-left: 0; border-top: 1px solid var(--linie); overflow: visible; padding: 16px 12px 32px; }
     .server, .text { display: none; }
   }
 </style>
