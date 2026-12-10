@@ -62,6 +62,28 @@ def test_original_bleibt_unveraendert_gespeichert(client, tmp_path):
     assert Image.open(ordner / "arbeitskopie.png").size == (200, 400)
 
 
+def test_fremde_sitzung_bekommt_404(client):
+    foto = hochladen(client, bild()).json()
+    fremd = {"X-Sitzung": str(uuid.uuid4())}
+
+    assert client.get(f"/api/fotos/{foto['id']}", headers=fremd).status_code == 404
+    assert client.get(f"/api/fotos/{foto['id']}/vorschau", headers=fremd).status_code == 404
+
+
+@pytest.mark.parametrize("sitzung", ["../../etc", "..", "abc", ""])
+def test_ungueltige_sitzung_wird_abgewiesen(client, tmp_path, sitzung):
+    assert hochladen(client, bild(), sitzung=sitzung).status_code == 400
+    assert client.get(f"/api/fotos/{uuid.uuid4()}", headers={"X-Sitzung": sitzung}).status_code == 400
+    assert not (tmp_path / "fotos").exists() or list((tmp_path / "fotos").iterdir()) == []
+
+
+def test_ungueltige_foto_id_wird_abgewiesen(client):
+    hochladen(client, bild())
+
+    assert client.get("/api/fotos/..%2F..%2Fx", headers={"X-Sitzung": SITZUNG}).status_code in (400, 404)
+    assert client.get("/api/fotos/keine-uuid", headers={"X-Sitzung": SITZUNG}).status_code == 400
+
+
 @pytest.mark.parametrize("format,name", [("PNG", "foto.png"), ("HEIF", "IMG_0001.HEIC")])
 def test_upload_png_und_heic(client, format, name):
     antwort = hochladen(client, bild(format=format, groesse=(300, 100)), name=name)

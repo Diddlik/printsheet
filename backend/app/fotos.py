@@ -60,20 +60,31 @@ def einbinden(app: FastAPI) -> None:
     fotos_dir = app.state.data_dir / "fotos"
     router = APIRouter(prefix="/api/fotos")
 
+    def pfad(sitzung: str, foto_id: str) -> Path:
+        """Einziger Weg zum Foto-Ordner: beide Werte müssen UUIDs sein (sonst 400), der Pfad bleibt in fotos_dir."""
+        try:
+            teile = [str(uuid.UUID(sitzung)), str(uuid.UUID(foto_id))]
+        except ValueError:
+            raise HTTPException(400, "X-Sitzung und Foto-ID müssen UUIDs sein")
+        ordner = fotos_dir.joinpath(*teile).resolve()
+        if not ordner.is_relative_to(fotos_dir.resolve()):
+            raise HTTPException(400)
+        return ordner
+
     def foto_ordner(sitzung: str, foto_id: str) -> Path:
-        ordner = fotos_dir / sitzung / foto_id
+        ordner = pfad(sitzung, foto_id)
         if not (ordner / "foto.json").is_file():
             raise HTTPException(404)
         return ordner
 
     @router.post("")
     def hochladen(datei: UploadFile, x_sitzung: str = Header()):
+        foto_id = str(uuid.uuid4())
+        ordner = pfad(x_sitzung, foto_id)
         daten = datei.file.read()
         with Image.open(io.BytesIO(daten)) as bild:
             endung = ENDUNGEN[bild.format]
             gedreht = ImageOps.exif_transpose(bild)
-        foto_id = str(uuid.uuid4())
-        ordner = fotos_dir / x_sitzung / foto_id
         ordner.mkdir(parents=True)
         (ordner / f"original.{endung}").write_bytes(daten)
         gedreht.save(ordner / "arbeitskopie.png")
