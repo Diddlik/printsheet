@@ -5,7 +5,7 @@
   // beschnitten auf die Form, und Hintergrund. Wird im Bogen, in der Seitenleiste und im Editor genutzt.
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
-  import { unschaerfePx } from './ausschnitt';
+  import { svgTransform, unschaerfePx } from './ausschnitt';
 
   let { motiv, foto, sitzung, uid, kontur = '#d6d2c8' }: {
     motiv: Motiv; foto: Foto | undefined; sitzung: Sitzung; uid: string; kontur?: string;
@@ -15,9 +15,7 @@
   const a = $derived(motiv.ausschnitt);
   const h = $derived(motiv.hintergrund);
   const freigestellt = $derived(foto?.freistellung === 'fertig' && h.art !== 'original');
-  const bildTransform = $derived(
-    `translate(${v.breite_mm / 2} ${v.hoehe_mm / 2}) rotate(${a.winkel}) scale(${1 / a.skala}) translate(${-a.cx} ${-a.cy})`,
-  );
+  const bildTransform = $derived(svgTransform(a, { x: v.breite_mm / 2, y: v.hoehe_mm / 2 }));
 </script>
 
 <defs>

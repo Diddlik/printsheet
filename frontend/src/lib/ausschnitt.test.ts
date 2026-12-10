@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import Konva from 'konva';
-import { bewegen, bildAttribute, dpi, passHilfslinien, unschaerfePx, zoomen, zuOriginal } from './ausschnitt';
+import { bewegen, bildAttribute, dpi, passHilfslinien, svgTransform, unschaerfePx, zoomen, zuOriginal } from './ausschnitt';
 
 const nah = (p: { x: number; y: number }) => ({ x: +p.x.toFixed(6), y: +p.y.toFixed(6) });
 
@@ -54,6 +54,11 @@ test('Konva-Attribute des Vorschaubilds legen jedes Original-Pixel an seine Bild
   const q = zuOriginal(a, p, 5);
   const auf = bild.getAbsoluteTransform().point({ x: q.x * 0.4, y: q.y * 0.4 });
   expect(nah(auf)).toEqual({ x: 237, y: 279 });
+});
+
+test('SVG-Transformation für ein Foto in Original-Pixeln, Vorlage in mm mit Mitte bei `mitte`', () => {
+  const a = { cx: 500, cy: 400, skala: 20, winkel: 90 };
+  expect(svgTransform(a, { x: 5, y: 4 })).toBe('translate(5 4) rotate(90) scale(0.05) translate(-500 -400)');
 });
 
 test('Hilfslinien für Pass DE 35×45: Augenlinie wie die Ausrichtungsregel, Kopfhöhe 32–36 mm', () => {

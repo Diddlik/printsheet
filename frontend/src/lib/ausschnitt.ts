@@ -56,6 +56,12 @@ export function bildAttribute(a: Ausschnitt, vorschauSkala: number, k: number, m
   };
 }
 
+/** Dieselbe Abbildung als SVG-Transformation für ein Bild in Original-Pixeln, Vorlage in mm (k = 1) mittig bei `mitte`. */
+export function svgTransform(a: Ausschnitt, mitte: Punkt) {
+  const t = bildAttribute(a, 1, 1, mitte);
+  return `translate(${t.x} ${t.y}) rotate(${t.rotation}) scale(${t.scaleX}) translate(${-t.offsetX} ${-t.offsetY})`;
+}
+
 /**
  * Hilfslinien für Pass DE in mm der Vorlage (skaliert von 35×45): Augenlinie wie die Ausrichtungsregel
  * (48 % von oben), Bereiche für Scheitel und Kinn bei Kopfhöhe 32–36 mm, Augen in der Kopfmitte.
