@@ -1,0 +1,11 @@
+# private Fotos und Ausgaben nicht versionieren
+/*.jpg
+/*.jpeg
+/*.png
+data/
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+dist/
+models/
