@@ -60,14 +60,7 @@ class Foto:
         """Schreibt foto.json atomar. Hooks ändern z. B. `gesicht`/`freistellung` und rufen das hier auf."""
         tmp = self.ordner / "foto.json.tmp"
         tmp.write_text(json.dumps(self.daten()), encoding="utf-8")
-        for versuch in range(50):  # unter Windows scheitert replace, solange ein Leser foto.json offen hat
-            try:
-                os.replace(tmp, self.ordner / "foto.json")
-                return
-            except PermissionError:
-                if versuch == 49:
-                    raise
-                time.sleep(0.01)
+        _wiederholt(lambda: os.replace(tmp, self.ordner / "foto.json"))
 
     def aktualisieren(self, **felder) -> None:
         """Setzt nur die genannten Felder und speichert. Threadsicher: Hooks und Worker
@@ -81,7 +74,19 @@ class Foto:
 
     @classmethod
     def laden(cls, ordner: Path) -> "Foto":
-        return cls(**json.loads((ordner / "foto.json").read_text(encoding="utf-8")), ordner=ordner)
+        text = _wiederholt(lambda: (ordner / "foto.json").read_text(encoding="utf-8"))
+        return cls(**json.loads(text), ordner=ordner)
+
+
+def _wiederholt(aktion):
+    """Unter Windows scheitern Ersetzen und Lesen von foto.json kurz, solange die andere Seite sie offen hat."""
+    for versuch in range(50):
+        try:
+            return aktion()
+        except PermissionError:
+            if versuch == 49:
+                raise
+            time.sleep(0.01)
 
 
 nach_upload: list[Callable[[Foto], None]] = []
