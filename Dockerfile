@@ -35,6 +35,11 @@ RUN python3.12 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
+# Freistellungs-Modell BiRefNet-portrait (rembg `birefnet-portrait`), Pfad änderbar über FREISTELLUNG_MODELL
+RUN mkdir /models \
+ && wget -q -O /models/birefnet-portrait.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-portrait-epoch_150.onnx \
+ && echo "c3a64a6abf20250d090cd055f12a3b67  /models/birefnet-portrait.onnx" | md5sum -c -
+ENV FREISTELLUNG_MODELL=/models/birefnet-portrait.onnx
 COPY backend/app backend/app
 COPY --from=frontend /src/frontend/dist frontend/dist
 
