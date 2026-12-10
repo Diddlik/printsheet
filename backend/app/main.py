@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app import ausrichtung, fotos, freistellung, layout, listen  # noqa: F401  freistellung/ausrichtung registrieren sich an fotos.nach_upload
+from app import ausrichtung, export, fotos, freistellung, layout, listen  # noqa: F401  freistellung/ausrichtung registrieren sich an fotos.nach_upload
 
 STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
@@ -35,6 +35,7 @@ def create_app() -> FastAPI:
 
     app.include_router(listen.router)
     app.include_router(layout.router)
+    app.include_router(export.router)
     fotos.einbinden(app)
     ausrichtung.einbinden(app)
 
