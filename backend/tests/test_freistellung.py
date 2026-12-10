@@ -199,3 +199,17 @@ def test_fehler_im_modell_setzt_status_fehler(client, monkeypatch):
 
     assert warten(lambda: status(client, foto["id"]) == "fehler")
     assert client.get(f"/api/fotos/{foto['id']}/freistellung", headers=SITZUNG).status_code == 404
+
+
+@pytest.mark.parametrize("stand", ["wartet", "laeuft"])
+def test_beim_start_kommen_unfertige_freistellungen_wieder_in_die_warteschlange(tmp_path, monkeypatch, stand):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(freistellung, "modell", lambda bild: Image.new("L", bild.size, 255))
+    ordner = tmp_path / "fotos" / str(uuid.uuid4()) / str(uuid.uuid4())
+    ordner.mkdir(parents=True)
+    Image.new("RGB", (40, 20)).save(ordner / "arbeitskopie.png")
+    Foto(ordner.name, 40, 20, 1.0, freistellung=stand, ordner=ordner).speichern()
+
+    create_app()
+
+    assert warten(lambda: Foto.laden(ordner).freistellung == "fertig")

@@ -11,6 +11,7 @@ import os
 import queue
 import threading
 from collections.abc import Callable
+from pathlib import Path
 
 from PIL import Image, ImageFilter
 
@@ -116,6 +117,18 @@ def einplanen(foto: fotos.Foto) -> None:
 
 
 fotos.nach_upload.append(einplanen)
+
+
+def unfertige_einplanen(fotos_dir: Path) -> None:
+    """Beim Start: Fotos, deren Freistellung beim letzten Lauf noch wartete oder lief, wieder einplanen."""
+    for datei in fotos_dir.glob("*/*/foto.json"):
+        try:
+            foto = fotos.Foto.laden(datei.parent)
+        except Exception:
+            log.exception("foto.json nicht lesbar: %s", datei)
+            continue
+        if foto.freistellung in ("wartet", "laeuft"):
+            einplanen(foto)
 
 
 def hintergrund_anwenden(rgb: Image.Image, freistellung: Image.Image | None, hintergrund: Hintergrund, skala: float) -> Image.Image:
