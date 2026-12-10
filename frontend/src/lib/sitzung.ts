@@ -49,6 +49,15 @@ function mittig(foto: Foto, v: Vorlage): Ausschnitt {
   };
 }
 
+/** UUID v4. crypto.randomUUID fehlt ohne HTTPS (Aufruf über http://<server-ip>:8080 im LAN). */
+export function uuid(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 const kopieZustand = (z: Zustand): Zustand => structuredClone(z);
 
 export function createSitzung(api: Api, speicher: Storage) {
@@ -56,7 +65,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     try { return JSON.parse(speicher.getItem(SCHLUESSEL.stand) ?? 'null'); } catch { return null; }
   })() as { zustand: Zustand; fotos: Foto[] } | null;
 
-  let id = speicher.getItem(SCHLUESSEL.id) ?? crypto.randomUUID();
+  let id = speicher.getItem(SCHLUESSEL.id) ?? uuid();
   speicher.setItem(SCHLUESSEL.id, id);
 
   let zustand: Zustand = gespeichert?.zustand ?? leer(null);
@@ -153,7 +162,7 @@ export function createSitzung(api: Api, speicher: Storage) {
   const abfrageNoetig = (f: Foto) => f.freistellung === 'wartet' || f.freistellung === 'laeuft';
 
   async function einHochladen(datei: File) {
-    const upload: Upload = { id: crypto.randomUUID(), name: datei.name, fortschritt: 0 };
+    const upload: Upload = { id: uuid(), name: datei.name, fortschritt: 0 };
     const setzen = (u: Partial<Upload>) => {
       uploads = uploads.map((x) => (x.id === upload.id ? { ...x, ...u } : x));
       zeigen();
@@ -177,7 +186,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     const vorlage = letzteVorlage();
     if (!vorlage) return;
     const motiv: Motiv = {
-      id: crypto.randomUUID(), foto_id: foto.id, vorlage,
+      id: uuid(), foto_id: foto.id, vorlage,
       ausschnitt: await ausschnittFuer(foto, vorlage),
       hintergrund: { art: 'original' }, anzahl: 1,
     };
@@ -247,7 +256,7 @@ export function createSitzung(api: Api, speicher: Storage) {
       schritt((z) => ({ ...z, motive: z.motive.map((m) => (m.id === motivId ? { ...m, ...aenderung } : m)) }));
     },
     duplizieren: (motivId: string) =>
-      motiveAendern((ms) => ms.flatMap((m) => (m.id === motivId ? [m, { ...structuredClone(m), id: crypto.randomUUID() }] : [m]))),
+      motiveAendern((ms) => ms.flatMap((m) => (m.id === motivId ? [m, { ...structuredClone(m), id: uuid() }] : [m]))),
     loeschen: (motivId: string) => motiveAendern((ms) => ms.filter((m) => m.id !== motivId)),
 
     bogenWaehlen,
@@ -299,7 +308,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     },
     /** „Neu“: neue Sitzung, alles leer, Bogen wieder 10×15 hochkant. Die zuletzt genutzte Vorlage bleibt. */
     neu() {
-      id = crypto.randomUUID();
+      id = uuid();
       speicher.setItem(SCHLUESSEL.id, id);
       const start = boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null;
       zustand = leer(start);

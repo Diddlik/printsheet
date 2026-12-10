@@ -268,3 +268,8 @@ test('aus einem vorhandenen Foto entsteht ein weiteres Motiv', async () => {
   // das erste Motiv hat den Bogen gefüllt, also läuft das neue über
   expect(z.ueberlauf).toEqual([{ motiv_id: z.motive[1].id, anzahl: 1 }]);
 });
+
+test('die Sitzungs-ID ist eine UUID, auch ohne crypto.randomUUID (HTTP im LAN)', () => {
+  const s = createSitzung(api, speicher);
+  expect(s.sitzungId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
