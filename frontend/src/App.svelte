@@ -3,6 +3,7 @@
   import { createSitzung, type Sitzung } from './lib/sitzung';
   import BogenEinstellungen from './lib/BogenEinstellungen.svelte';
   import BogenVorschau from './lib/BogenVorschau.svelte';
+  import ExportDialog from './lib/ExportDialog.svelte';
   import FotoListe from './lib/FotoListe.svelte';
   import Hochladen from './lib/Hochladen.svelte';
   import MotivListe from './lib/MotivListe.svelte';
@@ -21,6 +22,7 @@
   sitzung.laden().catch(() => (ladefehler = 'Vorlagen und Bögen konnten nicht geladen werden.'));
 
   const z = $derived($sitzung);
+  const exportDialog = sitzung.exportDialog;
   const start = $derived(!z.fotos.length && !z.motive.length);
   const ueberzaehlig = $derived(z.ueberlauf.reduce((s, u) => s + u.anzahl, 0));
   const exportGesperrt = $derived(!z.motive.length || ueberzaehlig > 0 || !z.kopien.length);
@@ -113,6 +115,7 @@
   {/if}
 
   <!-- Overlays aus Ticket 09 (Editor: $editorMotiv) und Ticket 10 (Export-Dialog: $exportDialog) werden hier eingehängt. -->
+  {#if $exportDialog}<ExportDialog {api} {sitzung} />{/if}
 </div>
 
 <style>

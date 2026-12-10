@@ -75,3 +75,45 @@ test('„Bogen füllen“ am Motiv setzt die Anzahl auf so viele, wie passen', a
   await fireEvent.click(within(motive).getByRole('button', { name: 'Bogen füllen' }));
   await vi.waitFor(() => expect(within(motive).getByText('4×')).toBeTruthy());
 });
+
+test('Export-Dialog: Standardwerte, Druckhinweis, dpi und Warnungen, Download', async () => {
+  antworten['POST /api/export'] = () => new Response('jpg', {
+    headers: { 'X-Dpi': '287', 'X-Warnungen': JSON.stringify(['Motiv Kreis Ø70 hat nur 287 dpi']) },
+  });
+  await mitMotiv();
+  await fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }));
+  const dialog = screen.getByRole('dialog', { name: 'Bogen exportieren' });
+  expect((within(dialog).getByLabelText('JPG') as HTMLInputElement).checked).toBe(true);
+  expect((within(dialog).getByLabelText('Schnittlinie') as HTMLInputElement).checked).toBe(true);
+  expect((within(dialog).getByLabelText('Schnittmarken') as HTMLInputElement).checked).toBe(false);
+  expect(within(dialog).getByText(/Mit 100 % drucken, nicht an Seite anpassen/)).toBeTruthy();
+
+  await fireEvent.click(within(dialog).getByLabelText('PDF'));
+  await fireEvent.click(within(dialog).getByLabelText('Schnittmarken'));
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Bogen exportieren' }));
+
+  expect(await within(dialog).findByText(/^Auflösung:/)).toBeTruthy();
+  expect(within(dialog).getByText(/^Auflösung:/).textContent).toContain('287 dpi');
+  expect(within(dialog).getByText('Motiv Kreis Ø70 hat nur 287 dpi')).toBeTruthy();
+  const a = anfragen.find((x) => x.url === '/api/export')!.daten;
+  expect(a.format).toBe('pdf');
+  expect(a.schnittlinie).toEqual({ an: true, farbe: '#c8c8c8', staerke_mm: 0.25 });
+  expect(a.schnittmarken).toEqual({ an: true });
+  expect(a.kopien).toHaveLength(4);
+  expect(a.bogen.id).toBe('10x15');
+  expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('Export: verständliche Meldung, wenn die Freistellung noch läuft (409)', async () => {
+  antworten['POST /api/export'] = () => Response.json({ detail: 'Freistellung für Foto f1 ist noch nicht fertig' }, { status: 409 });
+  await mitMotiv();
+  await fireEvent.click(screen.getByRole('button', { name: 'Exportieren' }));
+  const dialog = screen.getByRole('dialog', { name: 'Bogen exportieren' });
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Bogen exportieren' }));
+  const meldung = await within(dialog).findByRole('alert');
+  expect(meldung.textContent).toContain('Die Freistellung ist noch nicht fertig');
+  expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+});
