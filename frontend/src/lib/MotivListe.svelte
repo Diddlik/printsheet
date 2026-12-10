@@ -3,6 +3,7 @@
   import type { Ansicht, Sitzung } from './sitzung';
   import MotivBild from './MotivBild.svelte';
   import Symbol from './Symbol.svelte';
+  import { STAERKE_MM } from './ausschnitt';
 
   let { sitzung, z }: { sitzung: Sitzung; z: Ansicht } = $props();
 
@@ -11,7 +12,7 @@
     { wert: 'original', text: 'Original', h: { art: 'original' } },
     { wert: 'weiss', text: 'Weiß', h: { art: 'farbe', farbe: '#ffffff' } },
     { wert: 'hellgrau', text: 'Hellgrau', h: { art: 'farbe', farbe: '#e6e6e6' } },
-    { wert: 'unscharf', text: 'Unscharf', h: { art: 'unscharf', staerke: 20 } },
+    { wert: 'unscharf', text: 'Unscharf', h: { art: 'unscharf', staerke: STAERKE_MM } },
   ];
   function hintergrundWert(h: Hintergrund) {
     if (h.art === 'farbe') return h.farbe === '#ffffff' ? 'weiss' : h.farbe === '#e6e6e6' ? 'hellgrau' : 'eigen';

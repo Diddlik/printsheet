@@ -1,7 +1,7 @@
 // Umrechnung zwischen Editor-Ansicht und Ausschnitt (reine Funktionen).
 // Bildschirmpunkte sind relativ zur Mitte der Vorlage, k = Bildschirm-Pixel pro mm der Vorlage.
 // Die Abbildung entspricht _ausschnitt in backend/app/export.py: Original = c + R(−winkel)·p·skala/k.
-import type { Ausschnitt } from './api';
+import type { Ausschnitt, Hintergrund } from './api';
 
 export interface Punkt { x: number; y: number; }
 
@@ -37,6 +37,12 @@ export function bewegen(a: Ausschnitt, alt: Punkt[], neu: Punkt[], k: number): A
   const winkel = a.winkel + richtung(neu[0], neu[1]) - richtung(alt[0], alt[1]);
   return festhalten(q, mitte(neu), skala, winkel, k);
 }
+
+/** Standard für `staerke` bei „unscharf“: mm auf dem Motiv (Spec). */
+export const STAERKE_MM = 1;
+
+/** Radius der Unschärfe in Original-Pixeln (wie im Export: staerke · skala). */
+export const unschaerfePx = (h: Hintergrund, a: Ausschnitt) => (h.staerke ?? STAERKE_MM) * a.skala;
 
 /** Echte Auflösung des Motivs. */
 export const dpi = (a: Ausschnitt) => a.skala * 25.4;
