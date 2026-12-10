@@ -19,6 +19,8 @@ class Vorlage(BaseModel):
     def _eckenradius_passt(self):
         if self.eckenradius_mm > min(self.breite_mm, self.hoehe_mm) / 2:
             raise ValueError("eckenradius_mm darf höchstens die halbe kurze Seite sein")
+        if self.form == "kreis" and self.breite_mm != self.hoehe_mm:
+            raise ValueError("Beim Kreis müssen breite_mm und hoehe_mm gleich sein")
         return self
 
 

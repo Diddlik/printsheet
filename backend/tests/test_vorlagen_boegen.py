@@ -51,7 +51,7 @@ def test_eigene_vorlage_anlegen_bleibt_gespeichert(client, tmp_path):
 
 @pytest.mark.parametrize(
     "aenderung",
-    [{"breite_mm": 0}, {"hoehe_mm": -5}, {"eckenradius_mm": 15.1}, {"eckenradius_mm": -1}],
+    [{"breite_mm": 0}, {"hoehe_mm": -5}, {"eckenradius_mm": 15.1}, {"eckenradius_mm": -1}, {"form": "kreis"}],
 )
 def test_ungueltige_vorlage_wird_abgelehnt(client, aenderung):
     antwort = client.post("/api/vorlagen", json={**EIGENE, **aenderung})
