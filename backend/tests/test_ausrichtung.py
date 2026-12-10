@@ -1,10 +1,13 @@
 import io
+import time
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app import ausrichtung, fotos
 from app.ausrichtung import ausrichten
 from app.domain import Vorlage
 from app.fotos import Foto
@@ -74,3 +77,28 @@ def test_api_richtet_nach_gespeichertem_gesicht_aus(tmp_path, monkeypatch):
     assert antwort.json() == pytest.approx({"cx": 2000, "cy": 1750, "skala": 25, "winkel": 0})
     fremde_sitzung = {"X-Sitzung": str(uuid.uuid4())}
     assert client.post("/api/ausrichtung", json=anfrage, headers=fremde_sitzung).status_code == 404
+
+
+TESTFOTO = Path("F:/foto editr/20261209_191827.jpg")
+
+
+@pytest.mark.skipif(not TESTFOTO.is_file(), reason="Testfoto mit Gesicht fehlt")
+@pytest.mark.skipif(not Path(ausrichtung.MODELL_PFAD).is_file(), reason="YuNet-Modell fehlt (GESICHT_MODELL)")
+def test_echtes_gesicht_wird_nach_upload_erkannt(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(fotos, "nach_upload", [ausrichtung.gesicht_speichern])
+    client = TestClient(create_app())
+    sitzung = {"X-Sitzung": str(uuid.uuid4())}
+    foto = client.post("/api/fotos", files={"datei": ("f.jpg", TESTFOTO.read_bytes())}, headers=sitzung).json()
+
+    for _ in range(100):
+        g = client.get(f"/api/fotos/{foto['id']}", headers=sitzung).json()["gesicht"]
+        if g:
+            break
+        time.sleep(0.1)
+
+    assert g, "kein Gesicht erkannt"
+    assert 0 <= g["x"] < g["x"] + g["w"] <= foto["breite_px"]
+    assert 0 <= g["y"] < g["y"] + g["h"] <= foto["hoehe_px"]
+    for ax, ay in g["augen"]:
+        assert g["x"] <= ax <= g["x"] + g["w"] and g["y"] <= ay <= g["y"] + g["h"] / 2 + g["h"] * 0.2

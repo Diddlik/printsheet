@@ -4,11 +4,47 @@ Die Regeln sind reine Funktionen: Vorlage + Gesicht (Pixel des EXIF-gedrehten Or
 → (cx, cy, skala). `einpassen` schiebt bzw. verkleinert den Ausschnitt danach ins Foto.
 """
 
+import os
+from pathlib import Path
+
 from fastapi import FastAPI, Header
+from PIL import Image
 from pydantic import BaseModel
 
+from app import fotos
 from app.domain import Ausschnitt, Vorlage
 from app.fotos import Foto
+
+MODELL_PFAD = os.environ.get("GESICHT_MODELL", "/models/face_detection_yunet_2023mar.onnx")
+ERKENNUNG_KANTE = 1024  # YuNet läuft auf einer verkleinerten Kopie; Koordinaten werden zurückgerechnet
+
+
+def gesicht_erkennen(pfad: Path) -> dict | None:
+    """Größtes Gesicht mit Augen in Pixeln des Bildes unter `pfad`, sonst None."""
+    import cv2
+    import numpy as np
+
+    with Image.open(pfad) as bild:
+        faktor = min(1, ERKENNUNG_KANTE / max(bild.size))
+        klein = bild.convert("RGB").resize((round(bild.width * faktor), round(bild.height * faktor)))
+    bgr = np.ascontiguousarray(np.asarray(klein)[:, :, ::-1])
+    detektor = cv2.FaceDetectorYN.create(MODELL_PFAD, "", klein.size)
+    _, treffer = detektor.detect(bgr)
+    if treffer is None:
+        return None
+    x, y, w, h, rx, ry, lx, ly = (float(v) / faktor for v in max(treffer, key=lambda t: t[2] * t[3])[:8])
+    x, y = max(x, 0), max(y, 0)  # YuNet liefert am Bildrand auch negative Werte
+    return {"x": x, "y": y, "w": w, "h": h, "augen": [[rx, ry], [lx, ly]]}
+
+
+def gesicht_speichern(foto: Foto) -> None:
+    """Hook `nach_upload`: schreibt nur `gesicht`, weil die Freistellung parallel schreibt."""
+    gesicht = gesicht_erkennen(foto.arbeitskopie)
+    if gesicht:
+        foto.aktualisieren(gesicht=gesicht)
+
+
+fotos.nach_upload.append(gesicht_speichern)
 
 KOPF_FAKTOR = 1.45  # Kinn bis Scheitel ≈ Höhe der Gesichtsbox × 1,45 (nach oben erweitert)
 
