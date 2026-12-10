@@ -1,0 +1,141 @@
+"""Freistellung (Ticket 05, ADR 0001): Person vom Hintergrund trennen und Hintergrund ersetzen.
+
+`einplanen` hängt an `fotos.nach_upload` und stellt das Foto nur in die eigene Warteschlange.
+Ein einzelner Worker-Thread arbeitet sie ab (die iGPU kann nur einen Job gleichzeitig):
+Status „laeuft“, Freistellung in voller Auflösung als `freistellung.png` und in Vorschaugröße
+als `freistellung_vorschau.png` speichern, dann „fertig“ (bei Fehler „fehler“).
+"""
+
+import logging
+import os
+import queue
+import threading
+from collections.abc import Callable
+
+from PIL import Image, ImageFilter
+
+from app import fotos
+
+log = logging.getLogger(__name__)
+
+MODELL_PFAD = os.environ.get("FREISTELLUNG_MODELL", "/models/birefnet-portrait.onnx")
+
+modell: Callable[[Image.Image], Image.Image] | None = None
+"""RGB-Bild → Freistellung (Modus L, gleiche Größe, 255 = Person). Wird beim ersten Job geladen;
+Tests setzen hier ein Fake ein."""
+
+_warteschlange: queue.Queue = queue.Queue()
+_worker_lock = threading.Lock()
+_worker: threading.Thread | None = None
+
+
+class BiRefNet:
+    """BiRefNet-portrait als ONNX (rembg-Modell `birefnet-portrait`,
+    https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-portrait-epoch_150.onnx).
+
+    Vor- und Nachverarbeitung wie in rembg (`sessions/base.py::normalize`,
+    `sessions/birefnet_general.py::predict`):
+    - Eingabe: RGB, mit LANCZOS auf 1024×1024 skaliert (ohne Seitenverhältnis), Pixel geteilt
+      durch das Maximum des Bildes (nicht fest 255), dann je Kanal (x - mean) / std mit
+      mean = (0.485, 0.456, 0.406), std = (0.229, 0.224, 0.225). Tensor float32, NCHW (1, 3, 1024, 1024).
+    - Ausgabe: erstes Output, Kanal 0, also (1, 1024, 1024) Logits → Sigmoid → Min-Max auf 0..1
+      → uint8 → mit LANCZOS zurück auf die Originalgröße.
+    """
+
+    GROESSE = (1024, 1024)
+    MEAN = (0.485, 0.456, 0.406)
+    STD = (0.229, 0.224, 0.225)
+
+    def __init__(self, pfad: str):
+        if not os.path.isfile(pfad):
+            raise FileNotFoundError(f"Freistellungs-Modell fehlt: {pfad}")
+        import onnxruntime as ort
+
+        cpu = ["CPUExecutionProvider"]
+        try:
+            if "OpenVINOExecutionProvider" not in ort.get_available_providers():
+                raise RuntimeError("OpenVINO-Provider nicht verfügbar")
+            self.session = ort.InferenceSession(
+                pfad,
+                providers=["OpenVINOExecutionProvider", *cpu],
+                provider_options=[{"device_type": "GPU"}, {}],
+            )
+        except Exception:
+            log.warning("OpenVINO/GPU nicht nutzbar, Freistellung läuft auf der CPU", exc_info=True)
+            self.session = ort.InferenceSession(pfad, providers=cpu)
+        self.eingabe = self.session.get_inputs()[0].name
+
+    def __call__(self, bild: Image.Image) -> Image.Image:
+        import numpy as np
+
+        pixel = np.asarray(bild.convert("RGB").resize(self.GROESSE, Image.Resampling.LANCZOS), dtype=np.float32)
+        pixel = pixel / max(pixel.max(), 1e-6)
+        tensor = ((pixel - self.MEAN) / self.STD).transpose(2, 0, 1)[np.newaxis].astype(np.float32)
+        logits = self.session.run(None, {self.eingabe: tensor})[0][0, 0]
+        pred = 1 / (1 + np.exp(-logits))
+        pred = (pred - pred.min()) / max(pred.max() - pred.min(), 1e-6)
+        maske = Image.fromarray((pred * 255).astype(np.uint8), mode="L")
+        return maske.resize(bild.size, Image.Resampling.LANCZOS)
+
+
+def _freistellen(foto: fotos.Foto) -> None:
+    global modell
+    try:
+        foto.aktualisieren(freistellung="laeuft")
+        if modell is None:
+            modell = BiRefNet(MODELL_PFAD)
+        with Image.open(foto.arbeitskopie) as bild:
+            maske = modell(bild.convert("RGB")).convert("L")
+        maske.save(foto.ordner / "freistellung.png")
+        maske.thumbnail((fotos.VORSCHAU_KANTE, fotos.VORSCHAU_KANTE))
+        maske.save(foto.ordner / "freistellung_vorschau.png")
+        foto.aktualisieren(freistellung="fertig")
+    except Exception:
+        log.exception("Freistellung fehlgeschlagen für Foto %s", foto.id)
+        foto.aktualisieren(freistellung="fehler")
+
+
+def _abarbeiten() -> None:
+    while True:
+        foto = _warteschlange.get()
+        try:
+            _freistellen(foto)
+        except Exception:  # z. B. Ordner inzwischen aufgeräumt: Worker muss weiterlaufen
+            log.exception("Freistellung: Status für Foto %s nicht speicherbar", foto.id)
+
+
+def einplanen(foto: fotos.Foto) -> None:
+    """Hook für `fotos.nach_upload`: stellt das Foto in die Warteschlange und kehrt sofort zurück."""
+    global _worker
+    with _worker_lock:
+        if _worker is None:
+            _worker = threading.Thread(target=_abarbeiten, daemon=True, name="freistellung")
+            _worker.start()
+    _warteschlange.put(foto)
+
+
+fotos.nach_upload.append(einplanen)
+
+
+def hintergrund_anwenden(rgb: Image.Image, maske: Image.Image, hintergrund: dict) -> Image.Image:
+    """Setzt den Hintergrund hinter die Person und gibt RGBA zurück.
+
+    `maske` (Modus L, gleiche Größe wie `rgb`): 255 = Person, 0 = Hintergrund.
+    `hintergrund` laut Spec `{art, farbe?, staerke?}`. `staerke` ist der Radius des
+    Gaußschen Weichzeichners in Pixeln von `rgb` (Standard 10).
+    """
+    rgb = rgb.convert("RGB")
+    art = hintergrund["art"]
+    if art == "original":
+        return rgb.convert("RGBA")
+    if art == "transparent":
+        ergebnis = rgb.convert("RGBA")
+        ergebnis.putalpha(maske)
+        return ergebnis
+    if art == "farbe":
+        hinten = Image.new("RGB", rgb.size, hintergrund.get("farbe", "#ffffff"))
+    elif art == "unscharf":
+        hinten = rgb.filter(ImageFilter.GaussianBlur(hintergrund.get("staerke", 10)))
+    else:
+        raise ValueError(f"Unbekannter Hintergrund: {art}")
+    return Image.composite(rgb, hinten, maske).convert("RGBA")
