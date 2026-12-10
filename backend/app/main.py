@@ -4,6 +4,8 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app import listen
+
 STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
@@ -30,6 +32,8 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True, "gpu": gpu}
+
+    app.include_router(listen.router)
 
     dist = Path(os.environ.get("FRONTEND_DIST", STANDARD_DIST))
     if dist.is_dir():
