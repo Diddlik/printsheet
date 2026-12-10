@@ -175,4 +175,5 @@ def einbinden(app: FastAPI) -> None:
             raise HTTPException(404, "Freistellung noch nicht fertig")
         return FileResponse(ordner / "freistellung_vorschau.png", media_type="image/png")
 
+    app.state.foto_ordner = foto_ordner  # für andere Router (z. B. /api/ausrichtung)
     app.include_router(router)

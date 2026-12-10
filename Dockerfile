@@ -40,6 +40,11 @@ RUN mkdir /models \
  && wget -q -O /models/birefnet-portrait.onnx https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-portrait-epoch_150.onnx \
  && echo "c3a64a6abf20250d090cd055f12a3b67  /models/birefnet-portrait.onnx" | md5sum -c -
 ENV FREISTELLUNG_MODELL=/models/birefnet-portrait.onnx
+# Gesichtserkennung YuNet (OpenCV Zoo), Pfad änderbar über GESICHT_MODELL
+RUN mkdir -p /models \
+ && wget -q -O /models/face_detection_yunet_2023mar.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
+ && echo "4ae92eeb150c82ce15ac80738b3b8167  /models/face_detection_yunet_2023mar.onnx" | md5sum -c -
+ENV GESICHT_MODELL=/models/face_detection_yunet_2023mar.onnx
 COPY backend/app backend/app
 COPY --from=frontend /src/frontend/dist frontend/dist
 
