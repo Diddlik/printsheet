@@ -20,11 +20,14 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends python3.12 python3.12-venv \
  && rm -rf /var/lib/apt/lists/*
 
-# Intel-Compute-Runtime, letzter Stand des legacy1-Zweigs (unterstützt Gen8–Gen11)
+# Intel-Compute-Runtime, letzter Stand des legacy1-Zweigs (unterstützt Gen8–Gen11).
+# Nur der OpenCL-Teil: Das GPU-Plugin von OpenVINO spricht die iGPU über OpenCL an. intel-level-zero-gpu-legacy1
+# fehlt bewusst. Seine Abhängigkeiten löst apt unter jammy zwar auf (libc6 2.35, libstdc++6 12.3, igc-core
+# aus diesem Ordner), aber ohne den Level-Zero-Loader (libze1/level-zero), den jammy nicht mitbringt, wird
+# es nie geladen. Es wäre nur Ballast.
 RUN mkdir /tmp/neo && cd /tmp/neo \
  && wget -q https://github.com/intel/intel-graphics-compiler/releases/download/igc-1.0.17537.20/intel-igc-core_1.0.17537.20_amd64.deb \
  && wget -q https://github.com/intel/intel-graphics-compiler/releases/download/igc-1.0.17537.20/intel-igc-opencl_1.0.17537.20_amd64.deb \
- && wget -q https://github.com/intel/compute-runtime/releases/download/24.35.30872.22/intel-level-zero-gpu-legacy1_1.3.30872.22_amd64.deb \
  && wget -q https://github.com/intel/compute-runtime/releases/download/24.35.30872.22/intel-opencl-icd-legacy1_24.35.30872.22_amd64.deb \
  && wget -q https://github.com/intel/compute-runtime/releases/download/24.35.30872.22/libigdgmm12_22.5.0_amd64.deb \
  && apt-get update && apt-get install -y --no-install-recommends ./*.deb \
@@ -34,6 +37,9 @@ WORKDIR /app
 RUN python3.12 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 COPY backend/requirements.txt backend/requirements.txt
+# Kein eigenes `openvino`-Paket: onnxruntime-openvino 1.22 bringt OpenVINO 2025.1 samt GPU-Plugin in
+# onnxruntime/capi mit. Ein zweites Paket hieße doppelte Bibliotheken (~100 MB) und mögliche Versionskonflikte.
+# Die GPU-Erkennung in /api/health fragt deshalb onnxruntime (get_available_openvino_device_ids).
 RUN pip install --no-cache-dir -r backend/requirements.txt
 # Freistellungs-Modell BiRefNet-portrait (rembg `birefnet-portrait`), Pfad änderbar über FREISTELLUNG_MODELL
 RUN mkdir /models \
