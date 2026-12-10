@@ -123,6 +123,75 @@ test('Motiv als PNG: Meldung, wenn die Freistellung noch läuft (409)', async ()
   expect((await within(motive).findByRole('alert')).textContent).toContain('Die Freistellung ist noch nicht fertig');
 });
 
+async function verwaltungOeffnen() {
+  render(App);
+  await fireEvent.click(screen.getByRole('button', { name: 'Vorlagen und Bögen' }));
+  const dialog = screen.getByRole('dialog', { name: 'Vorlagen und Bögen' });
+  await within(dialog).findByRole('button', { name: /Kreis Ø70/ });
+  return dialog;
+}
+
+test('Verwaltung: mitgelieferte Vorlage nur ansehen', async () => {
+  const dialog = await verwaltungOeffnen();
+  await fireEvent.click(within(dialog).getByRole('button', { name: /Kreis Ø70/ }));
+  expect((within(dialog).getByLabelText('Name') as HTMLInputElement).disabled).toBe(true);
+  expect(within(dialog).getByText(/Mitgelieferte Einträge lassen sich nicht ändern/)).toBeTruthy();
+  expect(within(dialog).queryByRole('button', { name: 'Löschen' })).toBeNull();
+  expect(within(dialog).queryByRole('button', { name: 'Speichern' })).toBeNull();
+});
+
+test('Verwaltung: eigene Vorlage anlegen mit Live-Vorschau', async () => {
+  antworten['POST /api/vorlagen'] = () => {
+    const neu = { ...anfragen.at(-1)!.daten, id: 'v1', eingebaut: false };
+    vorlagen = [...vorlagen, neu];
+    return Response.json(neu, { status: 201 });
+  };
+  const dialog = await verwaltungOeffnen();
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Neue Vorlage' }));
+  await fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Oval klein' } });
+  await fireEvent.change(within(dialog).getByLabelText('Form'), { target: { value: 'oval' } });
+  await fireEvent.input(within(dialog).getByLabelText('Breite'), { target: { value: '40' } });
+  await fireEvent.input(within(dialog).getByLabelText('Höhe'), { target: { value: '50' } });
+  await fireEvent.change(within(dialog).getByLabelText('Ausrichtungsregel'), { target: { value: 'bewerbung' } });
+  expect(within(dialog).getByRole('img', { name: 'Vorschau: oval, 40 × 50 mm' })).toBeTruthy();
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+  await within(dialog).findByRole('button', { name: /Oval klein/ });
+  expect(anfragen.find((x) => x.methode === 'POST' && x.url === '/api/vorlagen')!.daten).toEqual({
+    name: 'Oval klein', form: 'oval', breite_mm: 40, hoehe_mm: 50, eckenradius_mm: 0, regel: 'bewerbung',
+  });
+});
+
+test('Verwaltung: eigene Vorlage ändern und mit Rückfrage löschen', async () => {
+  vorlagen = [kreis, { id: 'v1', name: 'Mein Pass', form: 'rechteck', breite_mm: 35, hoehe_mm: 45, eckenradius_mm: 2, regel: 'pass_de', eingebaut: false }];
+  antworten['PUT /api/vorlagen/v1'] = () => Response.json(anfragen.at(-1)!.daten);
+  antworten['DELETE /api/vorlagen/v1'] = () => { vorlagen = [kreis]; return new Response(null, { status: 204 }); };
+  const dialog = await verwaltungOeffnen();
+  await fireEvent.click(within(dialog).getByRole('button', { name: /Mein Pass/ }));
+  await fireEvent.input(within(dialog).getByLabelText('Eckenradius'), { target: { value: '3' } });
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+  await vi.waitFor(() => expect(anfragen.find((x) => x.methode === 'PUT')!.daten.eckenradius_mm).toBe(3));
+
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }));
+  expect(anfragen.some((x) => x.methode === 'DELETE')).toBe(false);
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Ja, löschen' }));
+  await vi.waitFor(() => expect(within(dialog).queryByRole('button', { name: /Mein Pass/ })).toBeNull());
+  expect(anfragen.some((x) => x.methode === 'DELETE' && x.url === '/api/vorlagen/v1')).toBe(true);
+});
+
+test('Verwaltung: eigenen Bogen anlegen', async () => {
+  antworten['POST /api/boegen'] = () => Response.json({ ...anfragen.at(-1)!.daten, id: 'b1', eingebaut: false }, { status: 201 });
+  const dialog = await verwaltungOeffnen();
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Bögen' }));
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Neuer Bogen' }));
+  expect(within(dialog).queryByLabelText('Form')).toBeNull();
+  await fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: '9×13' } });
+  await fireEvent.input(within(dialog).getByLabelText('Breite'), { target: { value: '90' } });
+  await fireEvent.input(within(dialog).getByLabelText('Höhe'), { target: { value: '130' } });
+  await fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
+  await vi.waitFor(() => expect(anfragen.find((x) => x.methode === 'POST' && x.url === '/api/boegen')!.daten)
+    .toEqual({ name: '9×13', breite_mm: 90, hoehe_mm: 130 }));
+});
+
 test('Export: verständliche Meldung, wenn die Freistellung noch läuft (409)', async () => {
   antworten['POST /api/export'] = () => Response.json({ detail: 'Freistellung für Foto f1 ist noch nicht fertig' }, { status: 409 });
   await mitMotiv();

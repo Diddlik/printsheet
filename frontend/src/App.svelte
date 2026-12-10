@@ -4,6 +4,7 @@
   import BogenEinstellungen from './lib/BogenEinstellungen.svelte';
   import BogenVorschau from './lib/BogenVorschau.svelte';
   import ExportDialog from './lib/ExportDialog.svelte';
+  import Verwaltung from './lib/Verwaltung.svelte';
   import FotoListe from './lib/FotoListe.svelte';
   import Hochladen from './lib/Hochladen.svelte';
   import MotivListe from './lib/MotivListe.svelte';
@@ -23,6 +24,7 @@
 
   const z = $derived($sitzung);
   const exportDialog = sitzung.exportDialog;
+  let verwaltung = $state(false);
   const start = $derived(!z.fotos.length && !z.motive.length);
   const ueberzaehlig = $derived(z.ueberlauf.reduce((s, u) => s + u.anzahl, 0));
   const exportGesperrt = $derived(!z.motive.length || ueberzaehlig > 0 || !z.kopien.length);
@@ -56,6 +58,7 @@
     <nav aria-label="Bearbeiten">
       <button class="symbol leise" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" disabled={!z.kannZurueck} onclick={sitzung.zurueck}><Symbol name="zurueck" /></button>
       <button class="symbol leise" aria-label="Wiederholen" title="Wiederholen (Strg+Y)" disabled={!z.kannVor} onclick={sitzung.vor}><Symbol name="vor" /></button>
+      <button class="leise" onclick={() => (verwaltung = true)} aria-label="Vorlagen und Bögen" title="Vorlagen und Bögen"><Symbol name="anordnen" /><span class="text">Vorlagen</span></button>
       <button class="leise" onclick={sitzung.neu} disabled={start}><Symbol name="neu" /><span class="text">Neu</span></button>
       <button class="primaer" onclick={sitzung.exportOeffnen} disabled={exportGesperrt}
         aria-describedby={ueberzaehlig ? 'ueberlauf-text' : undefined}><Symbol name="export" />Exportieren</button>
@@ -116,6 +119,7 @@
 
   <!-- Overlays aus Ticket 09 (Editor: $editorMotiv) und Ticket 10 (Export-Dialog: $exportDialog) werden hier eingehängt. -->
   {#if $exportDialog}<ExportDialog {api} {sitzung} />{/if}
+  {#if verwaltung}<Verwaltung {api} {sitzung} {z} schliessen={() => (verwaltung = false)} />{/if}
 </div>
 
 <style>
