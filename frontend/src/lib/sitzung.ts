@@ -200,6 +200,8 @@ export function createSitzung(api: Api, speicher: Storage) {
     return anordnen();
   }
 
+  const startBogen = () => boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null;
+
   function bogenWaehlen(bogen: Bogen) {
     schritt((z) => ({ ...z, bogen }));
     return anordnen();
@@ -212,14 +214,18 @@ export function createSitzung(api: Api, speicher: Storage) {
     subscribe: ansicht.subscribe as Readable<Ansicht>['subscribe'],
     sitzungId: () => id,
 
-    /** Lädt Vorlagen und Bögen und setzt beim ersten Start den Bogen 10×15 hochkant. */
+    /**
+     * Lädt Vorlagen und Bögen. Der gewählte Bogen kommt mit seinen aktuellen Maßen aus der Liste; fehlt er
+     * (erster Start oder gelöscht), gilt 10×15. Die Ausrichtung bleibt.
+     */
     async laden() {
       [vorlagen, boegen] = await Promise.all([api.vorlagen(), api.boegen()]);
-      if (!zustand.bogen) {
-        zustand = { ...zustand, bogen: boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null };
-      }
+      const alt = zustand.bogen;
+      const bogen = boegen.find((b) => b.id === alt?.id) ?? startBogen();
+      zustand = { ...zustand, bogen };
       fotos.filter(abfrageNoetig).forEach((f) => freistellungAbfragen(f.id));
       zeigen();
+      if (alt && bogen && (alt.breite_mm !== bogen.breite_mm || alt.hoehe_mm !== bogen.hoehe_mm)) await anordnen();
     },
 
     async hochladen(dateien: Iterable<File>) {
@@ -317,8 +323,7 @@ export function createSitzung(api: Api, speicher: Storage) {
     neu() {
       id = uuid();
       speicher.setItem(SCHLUESSEL.id, id);
-      const start = boegen.find((b) => b.breite_mm === 100 && b.hoehe_mm === 150) ?? boegen[0] ?? null;
-      zustand = leer(start);
+      zustand = leer(startBogen());
       fotos = [];
       uploads = [];
       vergangenheit = [];

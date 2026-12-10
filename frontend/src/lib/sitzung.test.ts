@@ -238,6 +238,35 @@ test('der Stand bleibt beim Neuladen erhalten, „Neu“ beginnt eine neue Sitzu
   expect(get(nachLaden).kannZurueck).toBe(false);
 });
 
+test('beim Neuladen gelten geänderte Maße des gewählten Bogens, die Ausrichtung bleibt', async () => {
+  const eigener: Bogen = { id: 'eigen', name: 'Eigen', breite_mm: 90, hoehe_mm: 130, eingebaut: false };
+  vi.mocked(api.boegen).mockResolvedValue([b10x15, eigener]);
+  const s = await bereit();
+  await s.bogenWaehlen(eigener);
+  await s.drehen();
+
+  const geaendert = { ...eigener, breite_mm: 89, hoehe_mm: 127 };
+  vi.mocked(api.boegen).mockResolvedValue([b10x15, geaendert]);
+  const nachLaden = await bereit();
+
+  expect(get(nachLaden).bogen).toEqual(geaendert);
+  expect(get(nachLaden).quer).toBe(true);
+});
+
+test('beim Neuladen fällt ein gelöschter Bogen auf 10×15 zurück, die Ausrichtung bleibt', async () => {
+  const eigener: Bogen = { id: 'eigen', name: 'Eigen', breite_mm: 90, hoehe_mm: 130, eingebaut: false };
+  vi.mocked(api.boegen).mockResolvedValue([b10x15, eigener]);
+  const s = await bereit();
+  await s.bogenWaehlen(eigener);
+  await s.drehen();
+
+  vi.mocked(api.boegen).mockResolvedValue([a4, b10x15]);
+  const nachLaden = await bereit();
+
+  expect(get(nachLaden).bogen).toEqual(b10x15);
+  expect(get(nachLaden).quer).toBe(true);
+});
+
 test('fragt den Stand der Freistellung ab, bis sie fertig ist', async () => {
   vi.useFakeTimers();
   try {
