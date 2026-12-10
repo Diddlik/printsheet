@@ -176,8 +176,8 @@ def test_freistellung_wird_nach_upload_berechnet(client, monkeypatch):
     antwort = client.get(f"/api/fotos/{foto['id']}/freistellung", headers=SITZUNG)
     assert antwort.status_code == 200
     assert antwort.headers["content-type"] == "image/png"
-    maske = Image.open(io.BytesIO(antwort.content))
-    assert (maske.size, maske.mode) == ((1600, 1000), "L")
+    freistellung_png = Image.open(io.BytesIO(antwort.content))
+    assert (freistellung_png.size, freistellung_png.mode) == ((1600, 1000), "L")
 
 
 def test_hook_kehrt_sofort_zurueck(tmp_path, monkeypatch):

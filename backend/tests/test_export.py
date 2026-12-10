@@ -226,14 +226,14 @@ def test_pdf_hat_seitengroesse_exakt_in_mm_und_bild_ohne_neuberechnung(client):
     assert b"/Width 2026" in pdf and b"/Height 3000" in pdf
 
 
-def freistellung_setzen(tmp_path, foto_id, maske):
-    maske.save(tmp_path / "fotos" / SITZUNG / foto_id / "freistellung.png")
+def freistellung_setzen(tmp_path, foto_id, freistellung):
+    freistellung.save(tmp_path / "fotos" / SITZUNG / foto_id / "freistellung.png")
 
 
 def linke_haelfte_person():
-    maske = Image.new("L", (1000, 800), 0)
-    maske.paste(255, (0, 0, 500, 800))
-    return maske
+    freistellung = Image.new("L", (1000, 800), 0)
+    freistellung.paste(255, (0, 0, 500, 800))
+    return freistellung
 
 
 def test_transparenter_hintergrund_im_motiv_png(client, tmp_path):

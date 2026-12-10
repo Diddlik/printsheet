@@ -37,7 +37,7 @@ docker-compose.yml  Port 8080, Volume ./data:/data, devices /dev/dri
 | POST | `/api/fotos` | multipart `datei` (JPG/PNG/HEIC) → `Foto` |
 | GET | `/api/fotos/{id}` | `Foto` (aktueller Stand der Freistellung) |
 | GET | `/api/fotos/{id}/vorschau` | JPEG, lange Kante ≤ 1600 px, EXIF-gedreht |
-| GET | `/api/fotos/{id}/freistellung` | PNG-Maske in Vorschaugröße (404 solange nicht fertig) |
+| GET | `/api/fotos/{id}/freistellung` | Freistellung als PNG (Graustufen) in Vorschaugröße (404 solange nicht fertig) |
 | POST | `/api/ausrichtung` | `{foto_id, vorlage}` → `Ausschnitt` (nach der Ausrichtungsregel, Fallback mittig) |
 | POST | `/api/layout` | `{bogen, motive:[{id, vorlage, anzahl}], rand_mm, abstand_mm}` → `{kopien:[{motiv_id, x_mm, y_mm}], ueberlauf:[{motiv_id, anzahl}]}` |
 | POST | `/api/export` | `{format:"jpg"\|"pdf", bogen, motive, kopien, schnittlinie:{an, farbe, staerke_mm}, schnittmarken:{an}}` → Datei. Header `X-Dpi`, `X-Warnungen` (JSON) |
