@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import TypeAdapter
 
 from app.domain import VORLAGEN, Vorlage
@@ -36,3 +36,28 @@ def vorlage_anlegen(request: Request, vorlage: Vorlage) -> Vorlage:
     neu = vorlage.model_copy(update={"id": uuid.uuid4().hex, "eingebaut": False})
     _speichern(request, _eigene(request) + [neu])
     return neu
+
+
+def _index(request: Request, id_: str, eintraege: list[Vorlage]) -> int:
+    if any(e.id == id_ for e in VORLAGEN):
+        raise HTTPException(409, "Mitgelieferte Einträge sind geschützt")
+    for i, e in enumerate(eintraege):
+        if e.id == id_:
+            return i
+    raise HTTPException(404, "Nicht gefunden")
+
+
+@router.put("/vorlagen/{id_}")
+def vorlage_aendern(request: Request, id_: str, vorlage: Vorlage) -> Vorlage:
+    eintraege = _eigene(request)
+    i = _index(request, id_, eintraege)
+    eintraege[i] = vorlage.model_copy(update={"id": id_, "eingebaut": False})
+    _speichern(request, eintraege)
+    return eintraege[i]
+
+
+@router.delete("/vorlagen/{id_}", status_code=204)
+def vorlage_loeschen(request: Request, id_: str) -> None:
+    eintraege = _eigene(request)
+    del eintraege[_index(request, id_, eintraege)]
+    _speichern(request, eintraege)

@@ -61,3 +61,26 @@ def test_ungueltige_vorlage_wird_abgelehnt(client, aenderung):
 
 def test_eckenradius_genau_halbe_kurze_seite_ist_erlaubt(client):
     assert client.post("/api/vorlagen", json={**EIGENE, "eckenradius_mm": 15}).status_code == 201
+
+
+def test_eigene_vorlage_aendern_und_loeschen(client):
+    id_ = client.post("/api/vorlagen", json=EIGENE).json()["id"]
+
+    geaendert = client.put(f"/api/vorlagen/{id_}", json={**EIGENE, "name": "Neu", "id": "x"})
+    assert geaendert.status_code == 200
+    assert geaendert.json()["id"] == id_ and geaendert.json()["name"] == "Neu"
+    assert {"Neu"} == {v["name"] for v in client.get("/api/vorlagen").json() if v["id"] == id_}
+
+    assert client.delete(f"/api/vorlagen/{id_}").status_code == 204
+    assert id_ not in {v["id"] for v in client.get("/api/vorlagen").json()}
+
+
+def test_mitgelieferte_vorlage_ist_geschuetzt(client):
+    assert client.put("/api/vorlagen/pass_de", json=EIGENE).status_code == 409
+    assert client.delete("/api/vorlagen/pass_de").status_code == 409
+    assert "pass_de" in {v["id"] for v in client.get("/api/vorlagen").json()}
+
+
+def test_unbekannte_vorlage_gibt_404(client):
+    assert client.put("/api/vorlagen/gibtsnicht", json=EIGENE).status_code == 404
+    assert client.delete("/api/vorlagen/gibtsnicht").status_code == 404
