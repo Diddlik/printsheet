@@ -12,13 +12,15 @@ from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 from pydantic import BaseModel
 
 from app.domain import Ausschnitt, Vorlage
 from app.hintergrund import hintergrund_anwenden
 
 MAX_DPI = 1200
+SUPERSAMPLE = 4
+MASKE_MAX_PX = 8192
 
 router = APIRouter(prefix="/api/export")
 
@@ -69,6 +71,23 @@ def _ausschnitt(bild: Image.Image, a: Ausschnitt, groesse: tuple[int, int], fuel
     return bild.transform(groesse, Image.Transform.AFFINE, daten, Image.Resampling.BICUBIC, fillcolor=fuellung)
 
 
+def _form(draw: ImageDraw.ImageDraw, form: str, x0, y0, x1, y1, radius, fuellung) -> None:
+    """Zeichnet die Form in die Fläche [x0, x1) × [y0, y1)."""
+    box = (x0, y0, x1 - 1, y1 - 1)
+    if form == "rechteck":
+        draw.rounded_rectangle(box, radius=radius, fill=fuellung)
+    else:
+        draw.ellipse(box, fill=fuellung)
+
+
+def _maske(groesse: tuple[int, int], eckig: bool, zeichnen) -> Image.Image:
+    """L-Maske, für glatte Kanten mit bis zu SUPERSAMPLE-fach gezeichnet (Speicher bleibt unter MASKE_MAX_PX²)."""
+    f = 1 if eckig else max(1, min(SUPERSAMPLE, MASKE_MAX_PX // max(groesse)))
+    maske = Image.new("L", (groesse[0] * f, groesse[1] * f), 0)
+    zeichnen(ImageDraw.Draw(maske), f)
+    return maske.resize(groesse, Image.Resampling.BOX) if f > 1 else maske
+
+
 def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
     """Eine Kopie des Motivs als RGBA in `dpi`."""
     v, a = motiv.vorlage, motiv.ausschnitt
@@ -86,6 +105,9 @@ def motiv_rendern(ordner: Path, motiv: Motiv, dpi: float) -> Image.Image:
     groesse = (_px(v.breite_mm, dpi), _px(v.hoehe_mm, dpi))
     if bild.size != groesse:
         bild = bild.resize(groesse, Image.Resampling.LANCZOS)
+    r = v.eckenradius_mm * dpi / 25.4
+    form = _maske(groesse, v.form == "rechteck" and r == 0, lambda d, f: _form(d, v.form, 0, 0, groesse[0] * f, groesse[1] * f, r * f, 255))
+    bild.putalpha(ImageChops.multiply(bild.getchannel("A"), form))
     return bild
 
 

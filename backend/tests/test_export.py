@@ -88,3 +88,50 @@ def test_motiv_png_ist_ausschnitt_1zu1_aus_dem_original(client):
     assert bild.getpixel((0, 0)) == (400 % 256, 320 % 256, 0, 255)
     assert bild.getpixel((199, 159)) == (599 % 256, 479 % 256, 0, 255)
     assert bild.getpixel((57, 33)) == (457 % 256, 353 % 256, 0, 255)
+
+
+def halbe_halbe():
+    """Links rot, rechts blau."""
+    bild = flaeche("red")
+    bild.paste((0, 0, 255), (500, 0, 1000, 800))
+    return bild
+
+
+def test_drehung_im_uhrzeigersinn_bringt_linke_haelfte_nach_oben(client):
+    m = motiv(hochladen(client, halbe_halbe()), winkel=90)
+
+    bild = motiv_png(client, m)
+
+    assert bild.size == (200, 160)
+    assert bild.getpixel((100, 10)) == (255, 0, 0, 255)
+    assert bild.getpixel((100, 150)) == (0, 0, 255, 255)
+
+
+def test_kreis_ist_aussen_transparent_mit_glatter_kante(client):
+    m = motiv(hochladen(client, flaeche("red")), form="kreis", breite_mm=10, hoehe_mm=10)
+
+    alpha = motiv_png(client, m).getchannel("A")
+
+    assert alpha.size == (200, 200)
+    assert alpha.getpixel((0, 0)) == 0
+    assert alpha.getpixel((199, 199)) == 0
+    assert alpha.getpixel((100, 100)) == 255
+    assert alpha.getpixel((100, 2)) == 255
+    assert [a for a in alpha.getdata() if 0 < a < 255]  # Kante geglättet, nicht treppig
+
+
+def test_rechteck_mit_eckenradius_hat_runde_ecken(client):
+    m = motiv(hochladen(client, flaeche("red")), eckenradius_mm=2)
+
+    alpha = motiv_png(client, m).getchannel("A")
+
+    assert alpha.getpixel((0, 0)) == 0
+    assert alpha.getpixel((5, 5)) == 0  # innerhalb von 40 px Radius, außerhalb des Bogens
+    assert alpha.getpixel((100, 0)) == 255
+    assert alpha.getpixel((0, 80)) == 255
+
+
+def test_rechteck_ohne_eckenradius_ist_voll_deckend(client):
+    m = motiv(hochladen(client, flaeche("red")))
+
+    assert motiv_png(client, m).getchannel("A").getextrema() == (255, 255)
