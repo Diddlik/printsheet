@@ -7,7 +7,8 @@
   import type { Api, Ausschnitt, Hintergrund, Motiv } from './api';
   import type { Ansicht, Sitzung } from './sitzung';
   import { formPfad } from './form';
-  import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, STAERKE_MM, zoomen, type Punkt } from './ausschnitt';
+  import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, zoomen, type Punkt } from './ausschnitt';
+  import { EIGENE_FARBE, FARBVORGABEN, STAERKE_MM } from './hintergrund';
   import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
 
@@ -17,7 +18,6 @@
 
   const MIN_DPI = 300;
   const FEIN = 15; // ± Grad am Regler
-  const PRESETS = [{ text: 'Weiß', farbe: '#ffffff' }, { text: 'Hellgrau', farbe: '#e6e6e6' }];
   const statusText = { wartet: 'Freistellung wartet …', laeuft: 'Freistellung läuft …', fehler: 'Freistellung fehlgeschlagen. Nur der Original-Hintergrund ist möglich.', fertig: '' };
 
   // Das Motiv ist beim Öffnen vorhanden (App prüft das); Änderungen von außen übernimmt der Editor nicht.
@@ -195,7 +195,7 @@
 
   const fmt = (x: number) => x.toLocaleString('de-DE', { maximumFractionDigits: 1 });
   const hgWahl = $derived(
-    h.art === 'farbe' ? (PRESETS.find((p) => p.farbe === h.farbe)?.farbe ?? 'eigen') : h.art,
+    h.art === 'farbe' ? (FARBVORGABEN.find((p) => p.farbe === h.farbe)?.farbe ?? 'eigen') : h.art,
   );
 </script>
 
@@ -303,7 +303,7 @@
               <input type="radio" name="hg" checked={hgWahl === 'original'} onchange={() => hintergrund({ art: 'original' })} />
               <span class="muster original"></span>Original
             </label>
-            {#each PRESETS as p (p.farbe)}
+            {#each FARBVORGABEN as p (p.farbe)}
               <label class:aktiv={hgWahl === p.farbe}>
                 <input type="radio" name="hg" checked={hgWahl === p.farbe} onchange={() => hintergrund({ art: 'farbe', farbe: p.farbe })} />
                 <span class="muster" style="background: {p.farbe}"></span>{p.text}
@@ -311,8 +311,8 @@
             {/each}
             <label class:aktiv={hgWahl === 'eigen'}>
               <input type="radio" name="hg" checked={hgWahl === 'eigen'}
-                onchange={() => hintergrund({ art: 'farbe', farbe: hgWahl === 'eigen' ? h.farbe : '#cfe0f0' })} />
-              <span class="muster" style="background: {hgWahl === 'eigen' ? h.farbe : '#cfe0f0'}"></span>Farbe
+                onchange={() => hintergrund({ art: 'farbe', farbe: hgWahl === 'eigen' ? h.farbe : EIGENE_FARBE })} />
+              <span class="muster" style="background: {hgWahl === 'eigen' ? h.farbe : EIGENE_FARBE}"></span>Farbe
             </label>
             <label class:aktiv={hgWahl === 'unscharf'}>
               <input type="radio" name="hg" checked={hgWahl === 'unscharf'}

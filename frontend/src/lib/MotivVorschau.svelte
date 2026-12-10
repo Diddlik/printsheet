@@ -5,7 +5,8 @@
   // beschnitten auf die Form, und Hintergrund. Wird im Bogen, in der Seitenleiste und im Editor genutzt.
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
-  import { svgTransform, unschaerfePx } from './ausschnitt';
+  import { svgTransform } from './ausschnitt';
+  import { FARBVORGABEN, unschaerfePx } from './hintergrund';
   import { formPfad } from './form';
 
   let { motiv, foto, sitzung, uid, kontur = '#d6d2c8' }: {
@@ -32,7 +33,7 @@
 <g clip-path="url(#form-{uid})">
   <rect width={v.breite_mm} height={v.hoehe_mm} fill="#ebe8e1" />
   {#if freigestellt && h.art === 'farbe'}
-    <rect width={v.breite_mm} height={v.hoehe_mm} fill={h.farbe ?? '#ffffff'} />
+    <rect width={v.breite_mm} height={v.hoehe_mm} fill={h.farbe ?? FARBVORGABEN[0].farbe} />
   {:else if freigestellt && h.art === 'transparent'}
     <rect width={v.breite_mm} height={v.hoehe_mm} fill="url(#karo-{uid})" />
   {/if}

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import Konva from 'konva';
-import { bewegen, bildAttribute, dpi, passHilfslinien, svgTransform, unschaerfePx, zoomen, zuOriginal } from './ausschnitt';
+import { bewegen, bildAttribute, dpi, passHilfslinien, svgTransform, zoomen, zuOriginal } from './ausschnitt';
 
 const nah = (p: { x: number; y: number }) => ({ x: +p.x.toFixed(6), y: +p.y.toFixed(6) });
 
@@ -65,12 +65,6 @@ test('Hilfslinien für Pass DE 35×45: Augenlinie wie die Ausrichtungsregel, Kop
   expect(passHilfslinien({ breite_mm: 35, hoehe_mm: 45 })).toEqual({
     mitte_x: 17.5, augen_y: 21.6, scheitel: [3.6, 5.6], kinn: [37.6, 39.6],
   });
-});
-
-test('Unschärfe: staerke ist mm auf dem Motiv (Standard 1), in Original-Pixeln staerke · skala', () => {
-  const a = { cx: 0, cy: 0, skala: 40, winkel: 0 };
-  expect(unschaerfePx({ art: 'unscharf' }, a)).toBe(40);
-  expect(unschaerfePx({ art: 'unscharf', staerke: 2.5 }, a)).toBe(100);
 });
 
 test('dpi eines Ausschnitts', () => {
