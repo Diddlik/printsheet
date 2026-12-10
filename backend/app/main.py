@@ -1,0 +1,41 @@
+import os
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+STANDARD_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def gpu_provider() -> str:
+    """'GPU', wenn OpenVINO eine GPU sieht und der OpenVINO-Provider da ist, sonst 'CPU' (ADR 0001)."""
+    try:
+        import onnxruntime
+        import openvino
+
+        if "OpenVINOExecutionProvider" in onnxruntime.get_available_providers() and any(
+            d.startswith("GPU") for d in openvino.Core().available_devices
+        ):
+            return "GPU"
+    except Exception:
+        pass
+    return "CPU"
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="printsheet")
+    app.state.data_dir = Path(os.environ.get("DATA_DIR", "/data"))
+    gpu = gpu_provider()
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "gpu": gpu}
+
+    dist = Path(os.environ.get("FRONTEND_DIST", STANDARD_DIST))
+    if dist.is_dir():
+        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
+
+    return app
+
+
+app = create_app()

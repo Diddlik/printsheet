@@ -1,0 +1,44 @@
+# Stufe 1: Frontend bauen
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# Stufe 2: Python-Runtime mit OpenVINO und Intel-Compute-Runtime (legacy, für UHD 630 / Gen9.5, siehe ADR 0001)
+FROM ubuntu:22.04
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    DATA_DIR=/data \
+    FRONTEND_DIST=/app/frontend/dist
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends software-properties-common gpg-agent ca-certificates wget ocl-icd-libopencl1 \
+ && add-apt-repository -y ppa:deadsnakes/ppa \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends python3.12 python3.12-venv \
+ && rm -rf /var/lib/apt/lists/*
+
+# Intel-Compute-Runtime, letzter Stand des legacy1-Zweigs (unterstützt Gen8–Gen11)
+RUN mkdir /tmp/neo && cd /tmp/neo \
+ && wget -q https://github.com/intel/intel-graphics-compiler/releases/download/igc-1.0.17537.20/intel-igc-core_1.0.17537.20_amd64.deb \
+ && wget -q https://github.com/intel/intel-graphics-compiler/releases/download/igc-1.0.17537.20/intel-igc-opencl_1.0.17537.20_amd64.deb \
+ && wget -q https://github.com/intel/compute-runtime/releases/download/24.35.30872.22/intel-level-zero-gpu-legacy1_1.3.30872.22_amd64.deb \
+ && wget -q https://github.com/intel/compute-runtime/releases/download/24.35.30872.22/intel-opencl-icd-legacy1_24.35.30872.22_amd64.deb \
+ && wget -q https://github.com/intel/compute-runtime/releases/download/24.35.30872.22/libigdgmm12_22.5.0_amd64.deb \
+ && apt-get update && apt-get install -y --no-install-recommends ./*.deb \
+ && rm -rf /tmp/neo /var/lib/apt/lists/*
+
+WORKDIR /app
+RUN python3.12 -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+COPY backend/requirements.txt backend/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt
+COPY backend/app backend/app
+COPY --from=frontend /src/frontend/dist frontend/dist
+
+WORKDIR /app/backend
+EXPOSE 8080
+VOLUME /data
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]
