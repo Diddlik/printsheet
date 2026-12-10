@@ -5,6 +5,7 @@
   // Maske der Form und Hintergrund-Vorschau. Wird im Bogen und in der Seitenleiste genutzt.
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
+  import { unschaerfePx } from './ausschnitt';
 
   let { motiv, foto, sitzung, uid, kontur = '#d6d2c8' }: {
     motiv: Motiv; foto: Foto | undefined; sitzung: Sitzung; uid: string; kontur?: string;
@@ -46,7 +47,7 @@
       <g transform={bildTransform}>
         {#if freigestellt}
           {#if h.art === 'unscharf'}
-            <filter id="unscharf-{uid}" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation={h.staerke ?? 20} /></filter>
+            <filter id="unscharf-{uid}" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation={unschaerfePx(h, a)} /></filter>
             <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" filter="url(#unscharf-{uid})" />
           {/if}
           {#await sitzung.bild(foto.id, 'freistellung') then maske}
