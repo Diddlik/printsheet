@@ -57,6 +57,20 @@ async function bereit() {
 }
 const letzteLayoutAnfrage = (): LayoutAnfrage => vi.mocked(api.layout).mock.calls.at(-1)![0];
 
+test('„Bogen füllen“ setzt die Anzahl auf so viele Kopien wie passen, rückgängig machbar', async () => {
+  const s = await bereit();
+  await s.hochladen([datei()]);
+  const id = get(s).motive[0].id;
+  await s.motivAnzahl(id, 1);
+  platz = 6;
+  await s.bogenFuellen(id);
+  expect(get(s).motive[0].anzahl).toBe(6);
+  expect(get(s).kopien).toHaveLength(6);
+  expect(get(s).ueberlauf).toEqual([]);
+  s.zurueck();
+  expect(get(s).motive[0].anzahl).toBe(1);
+});
+
 test('startet mit Bogen 10×15 hochkant und Rand/Abstand 3 mm', async () => {
   const s = await bereit();
   const z = get(s);

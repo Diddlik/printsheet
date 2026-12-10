@@ -59,6 +59,8 @@
             {#if auf(m) < m.anzahl}
               <span class="warnung">{m.anzahl - auf(m)} passt nicht</span>
             {/if}
+            <button class="leise klein-knopf" title="So viele Kopien wie auf den Bogen passen"
+              onclick={() => sitzung.bogenFuellen(m.id)}>Bogen füllen</button>
           </div>
           <label class="feld">
             <span class="klein">Hintergrund</span>
@@ -117,6 +119,7 @@
   }
   .anzahl button { border: 0; background: transparent; min-height: 42px; }
   .anzahl output { min-width: 3ch; text-align: center; font-weight: 600; }
+  .klein-knopf { font-size: 0.85rem; }
   .warnung { color: var(--warn); font-size: 0.85rem; font-weight: 600; }
   .status { font-size: 0.85rem; color: var(--text-leise); display: flex; align-items: center; gap: 6px; }
   .status::before {
