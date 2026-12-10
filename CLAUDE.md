@@ -1,4 +1,4 @@
-# Foto-Druckbogen
+# printsheet
 
 Web-App: Fotos in Vorlagen zuschneiden und als druckfertigen Bogen in Originalauflösung exportieren. Anforderungen: `REQUIREMENTS.md`. Begriffe: `GLOSSARY.md`.
 
