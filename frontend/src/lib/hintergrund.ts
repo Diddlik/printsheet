@@ -15,3 +15,9 @@ export const STAERKE_MM = 1;
 
 /** Radius der Unschärfe in Original-Pixeln (wie im Export: staerke · skala). */
 export const unschaerfePx = (h: Hintergrund, a: Ausschnitt) => (h.staerke ?? STAERKE_MM) * a.skala;
+
+/** Standard für `kante_mm`, den weichen Rand der Freistellung: mm auf dem Motiv (Spec). */
+export const KANTE_MM = 0.3;
+
+/** Weicher Rand der Freistellung in Original-Pixeln (wie im Export: kante_mm · skala). */
+export const kantePx = (h: Hintergrund, a: Ausschnitt) => (h.kante_mm ?? KANTE_MM) * a.skala;

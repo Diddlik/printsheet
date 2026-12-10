@@ -33,8 +33,10 @@ export interface Ausschnitt {
 export interface Hintergrund {
   art: 'original' | 'farbe' | 'transparent' | 'unscharf';
   farbe?: string;
-  /** Nur „unscharf“: Radius in mm auf dem Motiv (Standard 1), nicht Pixel. */
+  /** Nur „unscharf“: Radius in mm auf dem Motiv, nicht Pixel. */
   staerke?: number;
+  /** Weicher Rand der Freistellung („Kanten nachbessern“) in mm auf dem Motiv. */
+  kante_mm?: number;
 }
 
 export interface Motiv {

@@ -8,7 +8,7 @@
   import type { Ansicht, Sitzung } from './sitzung';
   import { formPfad } from './form';
   import { bewegen, bildAttribute, dpi, normalisieren, passHilfslinien, zoomen, type Punkt } from './ausschnitt';
-  import { EIGENE_FARBE, FARBVORGABEN, STAERKE_MM } from './hintergrund';
+  import { EIGENE_FARBE, FARBVORGABEN, KANTE_MM, STAERKE_MM } from './hintergrund';
   import MotivVorschau from './MotivVorschau.svelte';
   import Symbol from './Symbol.svelte';
 
@@ -154,9 +154,10 @@
     a = { ...a, winkel: normalisieren(winkel) };
   }
 
+  /** Neuer Hintergrund; der weiche Rand bleibt beim Wechsel der Art erhalten. */
   function hintergrund(neu: Hintergrund) {
     merken(true);
-    h = neu;
+    h = { kante_mm: h.kante_mm, ...neu };
   }
 
   async function automatisch() {
@@ -330,6 +331,13 @@
               <span class="klein">Stärke {fmt(h.staerke ?? STAERKE_MM)} mm</span>
               <input type="range" min="0.2" max="4" step="0.1" value={h.staerke ?? STAERKE_MM}
                 oninput={(e) => hintergrund({ art: 'unscharf', staerke: +e.currentTarget.value })} />
+            </label>
+          {/if}
+          {#if h.art !== 'original'}
+            <label class="regler">
+              <span class="klein">Kante weich {fmt(h.kante_mm ?? KANTE_MM)} mm</span>
+              <input type="range" min="0" max="2" step="0.1" value={h.kante_mm ?? KANTE_MM}
+                oninput={(e) => hintergrund({ ...h, kante_mm: +e.currentTarget.value })} />
             </label>
           {/if}
         </fieldset>

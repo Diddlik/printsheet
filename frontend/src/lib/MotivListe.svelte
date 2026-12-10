@@ -79,7 +79,7 @@
               aria-describedby={status !== 'fertig' ? `status-${m.id}` : undefined}
               onchange={(e) => {
                 const h = hintergruende.find((x) => x.wert === e.currentTarget.value);
-                if (h) sitzung.motivAendern(m.id, { hintergrund: h.h });
+                if (h) sitzung.motivAendern(m.id, { hintergrund: { ...h.h, kante_mm: m.hintergrund.kante_mm } });
               }}>
               {#each hintergruende as h (h.wert)}<option value={h.wert}>{h.text}</option>{/each}
               {#if hintergrundWert(m.hintergrund) === 'eigen'}<option value="eigen">Eigene Farbe</option>{/if}

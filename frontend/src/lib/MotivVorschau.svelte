@@ -6,7 +6,7 @@
   import type { Foto, Motiv } from './api';
   import type { Sitzung } from './sitzung';
   import { svgTransform } from './ausschnitt';
-  import { FARBVORGABEN, unschaerfePx } from './hintergrund';
+  import { FARBVORGABEN, kantePx, unschaerfePx } from './hintergrund';
   import { formPfad } from './form';
 
   let { motiv, foto, sitzung, uid, kontur = '#d6d2c8' }: {
@@ -46,8 +46,10 @@
             <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" filter="url(#unscharf-{uid})" />
           {/if}
           {#await sitzung.bild(foto.id, 'freistellung') then freistellung}
+            <!-- Kanten nachbessern: angenähert wie im Export (Gaußscher Weichzeichner auf der Freistellung) -->
+            <filter id="kante-{uid}"><feGaussianBlur stdDeviation={kantePx(h, a)} /></filter>
             <mask id="freistellung-{uid}" maskUnits="userSpaceOnUse" x="0" y="0" width={foto.breite_px} height={foto.hoehe_px}>
-              <image href={freistellung} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" />
+              <image href={freistellung} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" filter="url(#kante-{uid})" />
             </mask>
             <image href={url} width={foto.breite_px} height={foto.hoehe_px} preserveAspectRatio="none" mask="url(#freistellung-{uid})" />
           {:catch}
