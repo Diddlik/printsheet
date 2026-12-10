@@ -1,14 +1,24 @@
 """Automatische Anordnung der Kopien auf dem Bogen (Regal-Packen, ohne Drehen). Reine Funktion, alle Maße in mm."""
 
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from app.domain import Bogen, Vorlage
+
+router = APIRouter(prefix="/api")
 
 
 class LayoutMotiv(BaseModel):
     id: str
     vorlage: Vorlage
     anzahl: int = Field(ge=0)
+
+
+class LayoutAnfrage(BaseModel):
+    bogen: Bogen
+    motive: list[LayoutMotiv]
+    rand_mm: float = Field(default=3, ge=0)
+    abstand_mm: float = Field(default=3, ge=0)
 
 
 def _verteilt(platz: float, rand: float, abstand: float, groessen: list[float]) -> list[float]:
@@ -53,3 +63,8 @@ def anordnen(bogen: Bogen, motive: list[LayoutMotiv], rand_mm: float = 3, abstan
         "kopien": ergebnis,
         "ueberlauf": [{"motiv_id": i, "anzahl": n} for i, n in ueberlauf.items() if n],
     }
+
+
+@router.post("/layout")
+def layout(anfrage: LayoutAnfrage) -> dict:
+    return anordnen(anfrage.bogen, anfrage.motive, anfrage.rand_mm, anfrage.abstand_mm)

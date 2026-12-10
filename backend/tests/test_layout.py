@@ -1,7 +1,9 @@
 import pytest
+from fastapi.testclient import TestClient
 
 from app.domain import BOEGEN, VORLAGEN
 from app.layout import LayoutMotiv, anordnen
+from app.main import create_app
 
 BOGEN_10X15 = next(b for b in BOEGEN if b.id == "10x15")
 KREIS_70 = next(v for v in VORLAGEN if v.id == "kreis_70")
@@ -68,3 +70,37 @@ def test_groesserer_rand_und_abstand_werden_eingehalten():
     # 150 - 20 - 140 - 5 < 0: nur noch ein Kreis passt
     assert ergebnis["ueberlauf"] == [{"motiv_id": "m1", "anzahl": 1}]
     assert ergebnis["kopien"] == [{"motiv_id": "m1", "x_mm": 15, "y_mm": 40}]
+
+
+def test_api_layout_mit_standard_rand_und_abstand(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+
+    antwort = client.post(
+        "/api/layout",
+        json={
+            "bogen": BOGEN_10X15.model_dump(),
+            "motive": [{"id": "m1", "vorlage": KREIS_70.model_dump(), "anzahl": 3}],
+        },
+    )
+
+    assert antwort.status_code == 200
+    daten = antwort.json()
+    assert [(k["motiv_id"], k["x_mm"]) for k in daten["kopien"]] == [("m1", 15), ("m1", 15)]
+    assert [k["y_mm"] for k in daten["kopien"]] == pytest.approx([10 / 3, 10 / 3 + 70 + 10 / 3])
+    assert daten["ueberlauf"] == [{"motiv_id": "m1", "anzahl": 1}]
+
+
+def test_api_layout_lehnt_negative_anzahl_ab(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    client = TestClient(create_app())
+
+    antwort = client.post(
+        "/api/layout",
+        json={
+            "bogen": BOGEN_10X15.model_dump(),
+            "motive": [{"id": "m1", "vorlage": KREIS_70.model_dump(), "anzahl": -1}],
+        },
+    )
+
+    assert antwort.status_code == 422
