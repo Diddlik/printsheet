@@ -1,5 +1,5 @@
 # 07 Rendern und Export
-Status: ready-for-agent
+Status: resolved
 Type: task
 Blocked by: 02, 03
 
@@ -10,3 +10,7 @@ Blocked by: 02, 03
 - Schnittlinie (an, hellgrau, 0,25 mm) entlang der Form, Schnittmarken an den Ecken (aus)
 - JPG: Qualität 100, `subsampling=0`, dpi-Metadaten. PDF: Seitengröße exakt in mm, das Bild ohne Neuberechnung eingebettet (img2pdf oder Pillow mit `resolution`).
 - Motiv-PNG: eine Kopie, RGBA
+
+## Answer
+`backend/app/export.py`: Ausschnitt per Affine 1:1 aus der Arbeitskopie. Nur die Formmaske wird supersampelt (bis 4×, Kante höchstens 8192 px). A4 bei 1200 dpi braucht im Prozess etwa 1 GB Spitze. PDF über Pillow mit `dpi` pro Achse, also Seite exakt in mm, Pixel unverändert, JPEG q100 4:4:4.
+Hintergrund über `freistellung.hintergrund_anwenden`. `staerke` ist mm auf dem Motiv (Spec ergänzt). Ohne fertige Freistellung geht nur „original“ (409). Schnittlinie mittig auf der Formkante, Schnittmarken 1–3 mm außerhalb der Ecken.
