@@ -26,10 +26,10 @@ npm run build    # danach liefert das Backend frontend/dist unter / aus
 
 ## Docker
 
-Auf dem Ubuntu-Host mit Intel-GPU:
+GitHub Actions baut bei jedem Push auf `main` das Image `ghcr.io/diddlik/printsheet:latest`. Auf dem Ubuntu-Host mit Intel-GPU reicht die `docker-compose.yml`:
 
 ```sh
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 Die App läuft dann unter `http://<server-ip>:8080`. Daten liegen in `./data`. `/dev/dri` wird für die Freistellung per OpenVINO durchgereicht. `GET /api/health` meldet unter `gpu`, ob `GPU` oder `CPU` genutzt wird.
